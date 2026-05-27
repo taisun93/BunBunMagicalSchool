@@ -1,0 +1,10 @@
+# Godot editor data
+.godot/
+
+# Export directories
+export/
+builds/
+
+# OS clutter
+.DS_Store
+Thumbs.db
