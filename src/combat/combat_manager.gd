@@ -5,6 +5,9 @@ extends Node
 const MANA_THRESHOLD: int = 5
 const TICK_INTERVAL: float = 0.6   # seconds per tick — lower = faster
 
+## Set true before calling setup() to use fast/weak values for quick testing.
+static var quick_mode: bool = false
+
 # ── Signals ───────────────────────────────────────────────────────────────────
 signal mana_changed(current: int, threshold: int)
 signal phase_changed(phase_name: String)
@@ -41,12 +44,21 @@ func _ready() -> void:
 func setup() -> void:
 	_build_bunnies()
 	_build_enemies()
+	if quick_mode:
+		_tick_timer.wait_time = 0.15
+		for e in enemies:
+			e.max_hp = 4
+			e.current_hp = 4
+			e.max_counter = 1
+			e.current_counter = 1
+		_emit_log("⚡ QUICK MODE — enemies 4HP, counters 1, fast ticks")
+	else:
+		_emit_log("Combat started! Filling mana...")
 	mana = 0
 	tick_count = 0
 	phase = Phase.TICKING
 	_threshold_crossed = false
 	_tick_timer.start()
-	_emit_log("Combat started! Filling mana...")
 
 # ── Build units ───────────────────────────────────────────────────────────────
 func _build_bunnies() -> void:
@@ -194,6 +206,19 @@ func confirm_target(target: UnitData) -> void:
 		return
 	var card = selected_card
 	selected_card = null
+	_execute_card(card, target)
+
+## Direct play from drag-and-drop — bypasses the TARGETING phase entirely.
+## `target` is the primary target (for ALL_* cards any live unit on the right side works).
+func play_card_with_target(card: CardData, target: UnitData) -> void:
+	if phase != Phase.PLAYER_CAN_ACT and phase != Phase.TARGETING:
+		return
+	if mana < card.mana_cost:
+		_emit_log("Not enough mana! (%d/%d)" % [mana, card.mana_cost])
+		return
+	# Clear any pending click-targeting state
+	if phase == Phase.TARGETING:
+		selected_card = null
 	_execute_card(card, target)
 
 func cancel_targeting() -> void:
