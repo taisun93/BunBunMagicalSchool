@@ -45,13 +45,14 @@ func setup() -> void:
 	_build_bunnies()
 	_build_enemies()
 	if quick_mode:
-		_tick_timer.wait_time = 0.15
+		_tick_timer.wait_time = 0.2
 		for e in enemies:
-			e.max_hp = 4
-			e.current_hp = 4
-			e.max_counter = 1
-			e.current_counter = 1
-		_emit_log("⚡ QUICK MODE — enemies 4HP, counters 1, fast ticks")
+			e.max_hp = 8
+			e.current_hp = 8
+			# Preserve relative speed differences; floor at 2 so nothing fires every tick
+			e.max_counter = maxi(e.max_counter, 2)
+			e.current_counter = e.max_counter
+		_emit_log("⚡ QUICK MODE — enemies 8HP, fast ticks")
 	else:
 		_emit_log("Combat started! Filling mana...")
 	mana = 0
@@ -63,8 +64,10 @@ func setup() -> void:
 # ── Build units ───────────────────────────────────────────────────────────────
 func _build_bunnies() -> void:
 	var cfgs = [
+		# All three bunnies in column 1 (centre lane), stacked front-to-back.
+		# Row 2 = front (tank), row 1 = mid (damage), row 0 = back (support).
 		{id="bunny_a", name="Bunny A", hp=24, counter=4, color=Color(0.85,0.55,0.55), pos=Vector2i(2,1)},
-		{id="bunny_b", name="Bunny B", hp=18, counter=3, color=Color(0.55,0.55,0.9),  pos=Vector2i(1,0)},
+		{id="bunny_b", name="Bunny B", hp=18, counter=3, color=Color(0.55,0.55,0.9),  pos=Vector2i(1,1)},
 		{id="bunny_c", name="Bunny C", hp=20, counter=3, color=Color(0.55,0.85,0.55), pos=Vector2i(0,1)},
 	]
 	var decks = CardDefinitions.get_all_decks()
@@ -138,43 +141,81 @@ func _resolve_enemy_action(enemy: UnitData) -> void:
 	var intent = enemy.current_intent()
 	if intent.is_empty():
 		return
-
-	var alive_bunnies = bunnies.filter(func(b): return not b.is_dead())
-	if alive_bunnies.is_empty():
+	if bunnies.all(func(b): return b.is_dead()):
 		return
 
 	match intent.get("type", ""):
 		"attack":
-			var t: UnitData = alive_bunnies[randi() % alive_bunnies.size()]
-			var dmg = _deal_damage_to(enemy, t, intent.value)
+			var t := _get_attack_target(enemy)
+			if t == null:
+				return
+			var dmg := _deal_damage_to(enemy, t, intent.value)
 			if intent.has("weakness"):
-				t.weakness += intent.weakness
-				_emit_log("%s hits %s for %d + applies weakness!" % [enemy.unit_name, t.unit_name, dmg])
+				t.weakness += intent.get("weakness", 0)
+				_emit_log("%s hits %s for %d + weakness!" % [enemy.unit_name, t.unit_name, dmg])
 			else:
-				_emit_log("%s attacks %s for %d." % [enemy.unit_name, t.unit_name, dmg])
+				_emit_log("%s → %s for %d." % [enemy.unit_name, t.unit_name, dmg])
 
 		"attack_row":
 			var row: int = intent.get("row", 0)
-			var targets = alive_bunnies.filter(func(b): return b.grid_pos.x == row)
+			var targets = bunnies.filter(func(b): return not b.is_dead() and b.grid_pos.x == row)
 			for t in targets:
 				_deal_damage_to(enemy, t, intent.value)
-			_emit_log("%s Row Slam! Row %d takes %d dmg." % [enemy.unit_name, row, intent.value])
+			_emit_log("%s Row Slam! Row %d hit for %d." % [enemy.unit_name, row, intent.value])
 
 		"attack_col":
 			var col: int = intent.get("col", 0)
-			var targets = alive_bunnies.filter(func(b): return b.grid_pos.y == col)
+			var targets = bunnies.filter(func(b): return not b.is_dead() and b.grid_pos.y == col)
 			for t in targets:
 				_deal_damage_to(enemy, t, intent.value)
-			_emit_log("%s Column Crush! Col %d takes %d dmg." % [enemy.unit_name, col, intent.value])
+			_emit_log("%s Column Crush! Col %d hit for %d." % [enemy.unit_name, col, intent.value])
 
 		"attack_all":
-			for t in alive_bunnies:
-				_deal_damage_to(enemy, t, intent.value)
-			_emit_log("%s hits all bunnies for %d!" % [enemy.unit_name, intent.value])
+			for b in bunnies:
+				if not b.is_dead():
+					_deal_damage_to(enemy, b, intent.value)
+			_emit_log("%s hits everyone for %d!" % [enemy.unit_name, intent.value])
 
-func _deal_damage_to(source: UnitData, target: UnitData, amount: int) -> int:
-	var dealt = target.take_damage(amount)
-	return dealt
+## Targeting logic: hit what's in the same column, front-to-back (row 2→0).
+## If the column is empty, fall through to the next lane.
+## Mid lane (col 1) picks a side randomly when empty.
+func _get_attack_target(enemy: UnitData) -> UnitData:
+	var col := enemy.grid_pos.y
+
+	# Try own column first
+	var t := _frontmost_in_col(col)
+	if t:
+		return t
+
+	# Own column empty — determine fallback order
+	var fallback: Array
+	match col:
+		0:   fallback = [1, 2]        # left → centre → right
+		2:   fallback = [1, 0]        # right → centre → left
+		_:                             # mid: random side first
+			if randf() < 0.5:
+				fallback = [0, 2]
+			else:
+				fallback = [2, 0]
+
+	for alt in fallback:
+		t = _frontmost_in_col(alt)
+		if t:
+			return t
+
+	return null  # board fully empty
+
+## Returns the frontmost (highest row index) living bunny in `col`, or null.
+func _frontmost_in_col(col: int) -> UnitData:
+	# Row 2 = front, row 1 = mid, row 0 = back
+	for row in [2, 1, 0]:
+		for b in bunnies:
+			if not b.is_dead() and b.grid_pos == Vector2i(row, col):
+				return b
+	return null
+
+func _deal_damage_to(_source: UnitData, target: UnitData, amount: int) -> int:
+	return target.take_damage(amount)
 
 # ── Card play ─────────────────────────────────────────────────────────────────
 func try_play_card(card: CardData) -> void:
