@@ -57,52 +57,76 @@ theme_override_font_sizes/font_size = 13
 text = "Skip ⏩"
 visible = false
 
-[node name="BattleArea" type="HBoxContainer" parent="MainLayout"]
+[node name="ContentArea" type="HBoxContainer" parent="MainLayout"]
 layout_mode = 2
 size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="BattleArea" type="HBoxContainer" parent="MainLayout/ContentArea"]
+layout_mode = 2
+size_flags_horizontal = 3
 alignment = 1
 theme_override_constants/separation = 24
 
-[node name="EnemySide" type="VBoxContainer" parent="MainLayout/BattleArea"]
+[node name="EnemySide" type="VBoxContainer" parent="MainLayout/ContentArea/BattleArea"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="EnemyHeader" type="Label" parent="MainLayout/BattleArea/EnemySide"]
+[node name="EnemyHeader" type="Label" parent="MainLayout/ContentArea/BattleArea/EnemySide"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 theme_override_colors/font_color = Color(0.9, 0.5, 0.5, 1)
 text = "ENEMIES"
 horizontal_alignment = 1
 
-[node name="EnemyGrid" type="GridContainer" parent="MainLayout/BattleArea/EnemySide"]
+[node name="EnemyGrid" type="GridContainer" parent="MainLayout/ContentArea/BattleArea/EnemySide"]
 layout_mode = 2
 theme_override_constants/h_separation = 4
 theme_override_constants/v_separation = 4
 columns = 3
 
-[node name="VSLabel" type="Label" parent="MainLayout/BattleArea"]
+[node name="VSLabel" type="Label" parent="MainLayout/ContentArea/BattleArea"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
 theme_override_colors/font_color = Color(0.5, 0.5, 0.55, 1)
 text = "⚔"
 vertical_alignment = 1
 
-[node name="PlayerSide" type="VBoxContainer" parent="MainLayout/BattleArea"]
+[node name="PlayerSide" type="VBoxContainer" parent="MainLayout/ContentArea/BattleArea"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="PlayerHeader" type="Label" parent="MainLayout/BattleArea/PlayerSide"]
+[node name="PlayerHeader" type="Label" parent="MainLayout/ContentArea/BattleArea/PlayerSide"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 theme_override_colors/font_color = Color(0.5, 0.9, 0.5, 1)
 text = "YOUR PARTY"
 horizontal_alignment = 1
 
-[node name="PlayerGrid" type="GridContainer" parent="MainLayout/BattleArea/PlayerSide"]
+[node name="PlayerGrid" type="GridContainer" parent="MainLayout/ContentArea/BattleArea/PlayerSide"]
 layout_mode = 2
 theme_override_constants/h_separation = 4
 theme_override_constants/v_separation = 4
 columns = 3
+
+[node name="LogPanel" type="VBoxContainer" parent="MainLayout/ContentArea"]
+layout_mode = 2
+custom_minimum_size = Vector2(200, 0)
+theme_override_constants/separation = 4
+
+[node name="LogHeader" type="Label" parent="MainLayout/ContentArea/LogPanel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.6, 0.6, 0.75, 1)
+text = "BATTLE LOG"
+
+[node name="LogLabel" type="Label" parent="MainLayout/ContentArea/LogPanel"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+text = ""
+autowrap_mode = 3
 
 [node name="HandArea" type="VBoxContainer" parent="MainLayout"]
 layout_mode = 2
@@ -119,14 +143,6 @@ text = "HAND"
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 8
-
-[node name="LogLabel" type="Label" parent="MainLayout"]
-layout_mode = 2
-custom_minimum_size = Vector2(0, 90)
-theme_override_font_sizes/font_size = 10
-theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
-text = ""
-autowrap_mode = 3
 
 [node name="WinScreen" type="ColorRect" parent="."]
 layout_mode = 1

@@ -142,3 +142,23 @@ static func get_all_decks() -> Dictionary:
 		"bunny_b": bunny_b_deck(),
 		"bunny_c": bunny_c_deck(),
 	}
+
+# ── Bare Bones deck — used by all three bunnies in "bare_bones" test mode ─────
+# Three Strikes (5 dmg, SINGLE_ENEMY) + three Blocks (5 shield, SELF), 2 mana each.
+static func bare_bones_deck(owner_id: String) -> Array:
+	var E = CardData.EffectType
+	var T = CardData.TargetType
+	return [
+		CardData.new(owner_id + "_strike1", "Strike", "Deal 5 damage.",
+			[], 2, false, owner_id, T.SINGLE_ENEMY, [{type=E.DAMAGE, value=5}]),
+		CardData.new(owner_id + "_strike2", "Strike", "Deal 5 damage.",
+			[], 2, false, owner_id, T.SINGLE_ENEMY, [{type=E.DAMAGE, value=5}]),
+		CardData.new(owner_id + "_strike3", "Strike", "Deal 5 damage.",
+			[], 2, false, owner_id, T.SINGLE_ENEMY, [{type=E.DAMAGE, value=5}]),
+		CardData.new(owner_id + "_block1", "Block", "Gain 5 shield.",
+			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=5}]),
+		CardData.new(owner_id + "_block2", "Block", "Gain 5 shield.",
+			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=5}]),
+		CardData.new(owner_id + "_block3", "Block", "Gain 5 shield.",
+			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=5}]),
+	]

@@ -18,10 +18,10 @@ var _card_displays: Array = []
 @onready var mana_label: Label          = $MainLayout/TopBar/ManaArea/ManaLabel
 @onready var phase_label: Label         = $MainLayout/TopBar/PhaseLabel
 @onready var skip_btn: Button           = $MainLayout/TopBar/SkipBtn
-@onready var enemy_grid: GridContainer  = $MainLayout/BattleArea/EnemySide/EnemyGrid
-@onready var player_grid: GridContainer = $MainLayout/BattleArea/PlayerSide/PlayerGrid
+@onready var enemy_grid: GridContainer  = $MainLayout/ContentArea/BattleArea/EnemySide/EnemyGrid
+@onready var player_grid: GridContainer = $MainLayout/ContentArea/BattleArea/PlayerSide/PlayerGrid
 @onready var hand_row: HBoxContainer    = $MainLayout/HandArea/HandRow
-@onready var log_label: Label           = $MainLayout/LogLabel
+@onready var log_label: Label           = $MainLayout/ContentArea/LogPanel/LogLabel
 @onready var win_screen: Control        = $WinScreen
 @onready var lose_screen: Control       = $LoseScreen
 
@@ -48,7 +48,7 @@ func _ready() -> void:
 
 # ── Grid construction ─────────────────────────────────────────────────────────
 
-const SLOT_SIZE := Vector2(118, 132)  # increase here to make grids larger
+const SLOT_SIZE := Vector2(118, 118)  # increase here to make grids larger
 
 func _build_grid_slots() -> void:
 	_enemy_slots.clear()
@@ -274,7 +274,7 @@ func _on_combat_ended(player_won: bool) -> void:
 		lose_screen.visible = true
 
 func _on_back_to_menu() -> void:
-	CombatManager.quick_mode = false
+	CombatManager.test_mode = ""
 	manager._tick_timer.stop()
 	get_tree().change_scene_to_file("res://src/menus/debug_menu.tscn")
 

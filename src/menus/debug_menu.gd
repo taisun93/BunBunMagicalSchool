@@ -5,10 +5,15 @@ func _ready() -> void:
 	$VBox/Subtitle.text = "Debug Menu"
 
 func _on_test_combat_pressed() -> void:
-	CombatManager.quick_mode = false
+	CombatManager.test_mode = ""
 	get_tree().change_scene_to_file("res://src/combat/combat.tscn")
 
 func _on_quick_test_pressed() -> void:
-	# Quick mode: 4HP enemies, counter 1, fast ticks — good for testing card/mana logic
-	CombatManager.quick_mode = true
+	# Quick mode: 8HP enemies, counter floored at 2, fast ticks — good for testing card/mana logic
+	CombatManager.test_mode = "quick"
+	get_tree().change_scene_to_file("res://src/combat/combat.tscn")
+
+func _on_bare_bones_pressed() -> void:
+	# Bare bones: identical units (20HP/ctr3), Strike + Block cards only
+	CombatManager.test_mode = "bare_bones"
 	get_tree().change_scene_to_file("res://src/combat/combat.tscn")

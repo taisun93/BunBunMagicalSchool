@@ -5,8 +5,9 @@ extends Node
 const MANA_THRESHOLD: int = 5
 const TICK_INTERVAL: float = 0.6   # seconds per tick — lower = faster
 
-## Set true before calling setup() to use fast/weak values for quick testing.
-static var quick_mode: bool = false
+## Set before calling setup() to choose a test mode.
+## "" = normal  |  "quick" = fast ticks, 8HP enemies  |  "bare_bones" = identical units, Strike/Block only
+static var test_mode: String = ""
 
 # ── Signals ───────────────────────────────────────────────────────────────────
 signal mana_changed(current: int, threshold: int)
@@ -42,19 +43,25 @@ func _ready() -> void:
 	add_child(_tick_timer)
 
 func setup() -> void:
-	_build_bunnies()
-	_build_enemies()
-	if quick_mode:
-		_tick_timer.wait_time = 0.2
-		for e in enemies:
-			e.max_hp = 8
-			e.current_hp = 8
-			# Preserve relative speed differences; floor at 2 so nothing fires every tick
-			e.max_counter = maxi(e.max_counter, 2)
-			e.current_counter = e.max_counter
-		_emit_log("⚡ QUICK MODE — enemies 8HP, fast ticks")
-	else:
-		_emit_log("Combat started! Filling mana...")
+	match test_mode:
+		"bare_bones":
+			_build_bare_bones()
+			_emit_log("🔨 BARE BONES — identical units, Strike/Block only")
+		"quick":
+			_build_bunnies()
+			_build_enemies()
+			_tick_timer.wait_time = 0.2
+			for e in enemies:
+				e.max_hp = 8
+				e.current_hp = 8
+				# Preserve relative speed differences; floor at 2 so nothing fires every tick
+				e.max_counter = maxi(e.max_counter, 2)
+				e.current_counter = e.max_counter
+			_emit_log("⚡ QUICK MODE — enemies 8HP, fast ticks")
+		_:
+			_build_bunnies()
+			_build_enemies()
+			_emit_log("Combat started! Filling mana...")
 	mana = 0
 	tick_count = 0
 	phase = Phase.TICKING
@@ -91,6 +98,42 @@ func _build_enemies() -> void:
 		u.max_counter = edef.max_counter;  u.current_counter = edef.max_counter
 		u.color = edef.color;  u.grid_pos = edef.grid_pos
 		u.is_enemy = true;  u.intent_list = edef.intent_list
+		enemies.append(u)
+
+func _build_bare_bones() -> void:
+	# Three identical bunnies in column 1, front-to-back. Each gets Strike × 3 + Block × 3.
+	var bunny_cfgs = [
+		{id="bunny_a", name="Bunny A", color=Color(0.85, 0.55, 0.55), pos=Vector2i(2, 1)},
+		{id="bunny_b", name="Bunny B", color=Color(0.55, 0.55, 0.9),  pos=Vector2i(1, 1)},
+		{id="bunny_c", name="Bunny C", color=Color(0.55, 0.85, 0.55), pos=Vector2i(0, 1)},
+	]
+	for cfg in bunny_cfgs:
+		var u = UnitData.new()
+		u.id = cfg.id;  u.unit_name = cfg.name
+		u.max_hp = 20;  u.current_hp = 20
+		u.max_counter = 3;  u.current_counter = 3
+		u.color = cfg.color;  u.grid_pos = cfg.pos
+		u.owner_id = cfg.id;  u.is_enemy = false
+		for card in CardDefinitions.bare_bones_deck(cfg.id):
+			u.deck.append(card)
+		u.deck.shuffle()
+		bunnies.append(u)
+
+	# Three identical enemies, one per corner diagonal.
+	var enemy_cfgs = [
+		{id="enemy_1", name="Enemy 1", pos=Vector2i(0, 0)},
+		{id="enemy_2", name="Enemy 2", pos=Vector2i(1, 1)},
+		{id="enemy_3", name="Enemy 3", pos=Vector2i(2, 2)},
+	]
+	for cfg in enemy_cfgs:
+		var u = UnitData.new()
+		u.id = cfg.id;  u.unit_name = cfg.name
+		u.max_hp = 20;  u.current_hp = 20
+		u.max_counter = 3;  u.current_counter = 3
+		u.color = Color(0.75, 0.42, 0.42)
+		u.grid_pos = cfg.pos
+		u.is_enemy = true
+		u.intent_list = [{type = "attack", value = 4, label = "ATK 4"}]
 		enemies.append(u)
 
 # ── Tick loop ─────────────────────────────────────────────────────────────────

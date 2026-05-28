@@ -75,8 +75,27 @@ text = "⚡  Quick Test"
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 theme_override_colors/font_color = Color(0.5, 0.5, 0.55, 1)
-text = "Fast ticks, enemies 4HP, counters at 1 — tests card/mana logic quickly"
+text = "Fast ticks, enemies 8HP, counters floored at 2 — tests card/mana logic quickly"
+horizontal_alignment = 1
+
+[node name="Spacer3" type="Control" parent="VBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 8)
+
+[node name="BareBonesBtn" type="Button" parent="VBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 52)
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.6, 1.0, 0.75, 1)
+text = "🔨  Bare Bones"
+
+[node name="BtnDesc3" type="Label" parent="VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.5, 0.5, 0.55, 1)
+text = "Identical units (20HP, ctr 3), Strike + Block only — purest combat test"
 horizontal_alignment = 1
 
 [connection signal="pressed" from="VBox/TestCombatBtn" to="." method="_on_test_combat_pressed"]
 [connection signal="pressed" from="VBox/QuickTestBtn" to="." method="_on_quick_test_pressed"]
+[connection signal="pressed" from="VBox/BareBonesBtn" to="." method="_on_bare_bones_pressed"]
