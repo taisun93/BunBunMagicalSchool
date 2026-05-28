@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://src/combat/ui/card_display.gd" id="1"]
 
 [node name="CardDisplay" type="PanelContainer"]
-custom_minimum_size = Vector2(110, 140)
+custom_minimum_size = Vector2(108, 138)
 mouse_filter = 0
 script = ExtResource("1")
 
@@ -22,35 +22,44 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = 5
-theme_override_constants/separation = 2
+offset_left = 4
+offset_top = 6
+offset_right = -4
+offset_bottom = -4
+theme_override_constants/separation = 3
 
-[node name="NameRow" type="HBoxContainer" parent="VBox"]
+[node name="TopRow" type="HBoxContainer" parent="VBox"]
 layout_mode = 2
 
-[node name="NameLabel" type="Label" parent="VBox/NameRow"]
+[node name="NameLabel" type="Label" parent="VBox/TopRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 11
-text = "Card Name"
+text = "Card"
 autowrap_mode = 3
 
-[node name="ConsumableLabel" type="Label" parent="VBox/NameRow"]
+[node name="ManaLabel" type="Label" parent="VBox/TopRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.85, 0.1, 1)
 theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.5, 0.8, 1.0, 1)
+text = "◆2"
+
+[node name="ConsumableLabel" type="Label" parent="VBox/TopRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(1.0, 0.85, 0.1, 1)
 text = "★"
 visible = false
 
 [node name="TagsLabel" type="Label" parent="VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.85, 1, 1)
 theme_override_font_sizes/font_size = 9
-text = "[tag]"
+theme_override_colors/font_color = Color(0.6, 0.85, 1.0, 1)
+text = "[force]"
 
 [node name="DescLabel" type="Label" parent="VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_font_sizes/font_size = 10
-text = "Description"
+text = "Effect text."
 autowrap_mode = 3

@@ -5,68 +5,139 @@ const UnitDisplayScene = preload("res://src/combat/ui/unit_display.tscn")
 
 var manager: CombatManager
 
-@onready var enemy_row: HBoxContainer = $Layout/BoardArea/EnemyRow
-@onready var bunny_row: HBoxContainer = $Layout/BoardArea/BunnyRow
-@onready var hand_row: HBoxContainer = $Layout/HandArea/HandRow
-@onready var end_turn_btn: Button = $Layout/UIArea/EndTurnBtn
-@onready var beat_label: Label = $Layout/UIArea/BeatLabel
-@onready var log_label: Label = $Layout/UIArea/LogLabel
-@onready var phase_label: Label = $Layout/UIArea/PhaseLabel
-@onready var win_screen: Control = $WinScreen
-@onready var lose_screen: Control = $LoseScreen
-@onready var cancel_btn: Button = $Layout/UIArea/CancelBtn
+# Grid slots: Array[PanelContainer], index = row*3 + col
+var _enemy_slots: Array = []
+var _player_slots: Array = []
 
-var _enemy_displays: Array = []
-var _bunny_displays: Array = []
+# Live unit display nodes keyed by unit id
+var _unit_displays: Dictionary = {}
+
+# Card display nodes (rebuilt on hand_changed)
 var _card_displays: Array = []
+
+@onready var mana_label: Label         = $MainLayout/TopBar/ManaArea/ManaLabel
+@onready var phase_label: Label        = $MainLayout/TopBar/PhaseLabel
+@onready var skip_btn: Button          = $MainLayout/TopBar/SkipBtn
+@onready var enemy_grid: GridContainer = $MainLayout/BattleArea/EnemySide/EnemyGrid
+@onready var player_grid: GridContainer = $MainLayout/BattleArea/PlayerSide/PlayerGrid
+@onready var hand_row: HBoxContainer   = $MainLayout/HandArea/HandRow
+@onready var log_label: Label          = $MainLayout/LogLabel
+@onready var win_screen: Control       = $WinScreen
+@onready var lose_screen: Control      = $LoseScreen
 
 func _ready() -> void:
 	manager = CombatManager.new()
 	add_child(manager)
 
-	manager.ui_log_label = log_label
-	manager.ui_beat_label = beat_label
-	manager.ui_win_screen = win_screen
-	manager.ui_lose_screen = lose_screen
+	manager.mana_changed.connect(_on_mana_changed)
+	manager.phase_changed.connect(_on_phase_changed)
+	manager.hand_changed.connect(_rebuild_hand)
+	manager.units_changed.connect(_refresh_all_units)
+	manager.log_message.connect(_append_log)
+	manager.combat_ended.connect(_on_combat_ended)
 
-	manager.state_changed.connect(_on_state_changed)
-
-	end_turn_btn.pressed.connect(_on_end_turn)
-	cancel_btn.pressed.connect(_on_cancel)
+	skip_btn.pressed.connect(func(): manager.skip_action())
 
 	win_screen.visible = false
 	lose_screen.visible = false
-	cancel_btn.visible = false
 
+	_build_grid_slots()
 	manager.setup()
-	_build_unit_displays()
-	_rebuild_hand()
+	_place_unit_displays()
+	_on_mana_changed(0, CombatManager.MANA_THRESHOLD)
+	_on_phase_changed("ticking")
 
-# ── Build displays ────────────────────────────────────────────────────────────
-func _build_unit_displays() -> void:
-	# Enemies
-	for child in enemy_row.get_children():
-		child.queue_free()
-	_enemy_displays.clear()
+# ── Grid construction ─────────────────────────────────────────────────────────
 
+func _build_grid_slots() -> void:
+	_enemy_slots.clear()
+	_player_slots.clear()
+
+	for row in range(3):
+		for col in range(3):
+			var es = _make_slot(Vector2i(row, col), true)
+			enemy_grid.add_child(es)
+			_enemy_slots.append(es)
+
+			var ps = _make_slot(Vector2i(row, col), false)
+			player_grid.add_child(ps)
+			_player_slots.append(ps)
+
+func _make_slot(pos: Vector2i, is_enemy: bool) -> PanelContainer:
+	var slot = PanelContainer.new()
+	slot.custom_minimum_size = Vector2(90, 100)
+	slot.set_meta("grid_pos", pos)
+	slot.set_meta("is_enemy", is_enemy)
+
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.08, 0.11)
+	sb.border_color = Color(0.18, 0.18, 0.25)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(3)
+	slot.add_theme_stylebox_override("panel", sb)
+
+	slot.gui_input.connect(_on_slot_input.bind(slot))
+	return slot
+
+func _place_unit_displays() -> void:
 	for enemy in manager.enemies:
+		var idx = enemy.grid_pos.x * 3 + enemy.grid_pos.y
 		var d = UnitDisplayScene.instantiate()
-		enemy_row.add_child(d)
+		_enemy_slots[idx].add_child(d)
 		d.setup(enemy)
-		d.unit_clicked.connect(_on_enemy_clicked.bind(enemy))
-		_enemy_displays.append(d)
-
-	# Bunnies
-	for child in bunny_row.get_children():
-		child.queue_free()
-	_bunny_displays.clear()
+		d.unit_clicked.connect(_on_unit_clicked.bind(enemy))
+		_unit_displays[enemy.id] = d
 
 	for bunny in manager.bunnies:
+		var idx = bunny.grid_pos.x * 3 + bunny.grid_pos.y
 		var d = UnitDisplayScene.instantiate()
-		bunny_row.add_child(d)
+		_player_slots[idx].add_child(d)
 		d.setup(bunny)
-		d.unit_clicked.connect(_on_bunny_clicked.bind(bunny))
-		_bunny_displays.append(d)
+		d.unit_clicked.connect(_on_unit_clicked.bind(bunny))
+		_unit_displays[bunny.id] = d
+
+# ── Slot click ────────────────────────────────────────────────────────────────
+
+func _on_slot_input(event: InputEvent, slot: PanelContainer) -> void:
+	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	if manager.phase != CombatManager.Phase.TARGETING:
+		return
+
+	var pos: Vector2i = slot.get_meta("grid_pos")
+	var is_enemy: bool = slot.get_meta("is_enemy")
+	var unit = manager.get_unit_at(pos, is_enemy)
+	if unit == null or unit.is_dead():
+		return
+
+	# Validate the target is the right side
+	var card = manager.selected_card
+	if card == null:
+		return
+	if card.targets_enemy() and not is_enemy:
+		return
+	if not card.targets_enemy() and is_enemy:
+		return
+
+	manager.confirm_target(unit)
+
+func _on_unit_clicked(unit: UnitData) -> void:
+	# Fallthrough — unit_display click also bubbles to slot, this just ensures
+	# clicking the unit display itself works when the slot signal might not fire.
+	if manager.phase != CombatManager.Phase.TARGETING:
+		return
+	var card = manager.selected_card
+	if card == null:
+		return
+	if unit.is_dead():
+		return
+	if card.targets_enemy() and not unit.is_enemy:
+		return
+	if not card.targets_enemy() and unit.is_enemy:
+		return
+	manager.confirm_target(unit)
+
+# ── Hand ──────────────────────────────────────────────────────────────────────
 
 func _rebuild_hand() -> void:
 	for child in hand_row.get_children():
@@ -77,76 +148,121 @@ func _rebuild_hand() -> void:
 		var d = CardDisplayScene.instantiate()
 		hand_row.add_child(d)
 		d.setup(card)
+		d.set_affordable(manager.mana >= card.mana_cost)
 		d.card_clicked.connect(_on_card_clicked.bind(card))
 		_card_displays.append(d)
 
-# ── Refresh ───────────────────────────────────────────────────────────────────
-func _refresh_all_units() -> void:
-	for d in _enemy_displays:
-		d.refresh()
-	for d in _bunny_displays:
-		d.refresh()
-
-func _clear_targeting_highlight() -> void:
-	for d in _enemy_displays:
-		d.set_targeted(false)
-	for d in _bunny_displays:
-		d.set_targeted(false)
+func _on_card_clicked(card: CardData) -> void:
+	if manager.phase == CombatManager.Phase.TARGETING and manager.selected_card == card:
+		manager.cancel_targeting()
+		return
+	# Clear old highlights
 	for d in _card_displays:
 		d.set_highlighted(false)
+	_clear_target_highlights()
+	manager.try_play_card(card)
 
-# ── Input handlers ────────────────────────────────────────────────────────────
-func _on_card_clicked(card: CardData) -> void:
-	_clear_targeting_highlight()
-	manager.try_select_card(card)
-
-	# Highlight selected card
-	for d in _card_displays:
-		if d.card_data == card:
-			d.set_highlighted(true)
-
-	# Show targeting highlights
+	# Highlight selected card if entering targeting
 	if manager.phase == CombatManager.Phase.TARGETING:
-		if manager.pending_effect_target == "enemy":
-			for d in _enemy_displays:
-				if not d.unit_data.is_dead():
-					d.set_targeted(true)
-		elif manager.pending_effect_target == "ally":
-			for d in _bunny_displays:
-				if not d.unit_data.is_dead():
-					d.set_targeted(true)
-		cancel_btn.visible = true
+		for d in _card_displays:
+			if d.card_data == card:
+				d.set_highlighted(true)
+		_highlight_valid_targets(card)
+
+# ── Targeting highlights ──────────────────────────────────────────────────────
+
+func _highlight_valid_targets(card: CardData) -> void:
+	var is_enemy_target = card.targets_enemy()
+	var slots = _enemy_slots if is_enemy_target else _player_slots
+	var units  = manager.enemies if is_enemy_target else manager.bunnies
+
+	for slot in slots:
+		var pos: Vector2i = slot.get_meta("grid_pos")
+		var unit = manager.get_unit_at(pos, is_enemy_target)
+		if unit and not unit.is_dead():
+			_set_slot_highlighted(slot, true)
+
+func _clear_target_highlights() -> void:
+	for slot in _enemy_slots + _player_slots:
+		_set_slot_highlighted(slot, false)
+	for d in _unit_displays.values():
+		d.set_targeted(false)
+
+func _set_slot_highlighted(slot: PanelContainer, on: bool) -> void:
+	var sb = StyleBoxFlat.new()
+	sb.set_corner_radius_all(3)
+	if on:
+		sb.bg_color = Color(0.15, 0.1, 0.1)
+		sb.border_color = Color(1.0, 0.4, 0.4)
+		sb.set_border_width_all(2)
 	else:
-		# Auto-resolved (SELF / ALL_ENEMIES) — rebuild hand
-		_rebuild_hand()
-		_refresh_all_units()
-		cancel_btn.visible = false
+		sb.bg_color = Color(0.08, 0.08, 0.11)
+		sb.border_color = Color(0.18, 0.18, 0.25)
+		sb.set_border_width_all(1)
+	slot.add_theme_stylebox_override("panel", sb)
 
-func _on_enemy_clicked(enemy: UnitData) -> void:
-	manager.try_target_enemy(enemy)
-	_clear_targeting_highlight()
-	_rebuild_hand()
+# ── Unit refresh ──────────────────────────────────────────────────────────────
+
+func _refresh_all_units() -> void:
+	for d in _unit_displays.values():
+		d.refresh()
+
+# ── Mana / phase display ──────────────────────────────────────────────────────
+
+func _on_mana_changed(current: int, threshold: int) -> void:
+	var filled = mini(current, threshold)
+	var bar = ""
+	for i in range(threshold):
+		bar += "■" if i < filled else "□"
+	var extra = " +%d" % (current - threshold) if current > threshold else ""
+	mana_label.text = "MANA  %s  %d/%d%s" % [bar, current, threshold, extra]
+
+	# Update card affordability
+	for d in _card_displays:
+		d.set_affordable(current >= d.card_data.mana_cost)
+
+func _on_phase_changed(phase_name: String) -> void:
+	match phase_name:
+		"ticking":
+			phase_label.text = "⏳ TICKING"
+			phase_label.modulate = Color(0.7, 0.7, 0.7)
+			skip_btn.visible = false
+			_clear_target_highlights()
+			for d in _card_displays:
+				d.set_highlighted(false)
+		"player_can_act":
+			phase_label.text = "▶ YOUR TURN"
+			phase_label.modulate = Color(0.9, 1.0, 0.5)
+			skip_btn.visible = true
+		"targeting":
+			phase_label.text = "🎯 SELECT TARGET"
+			phase_label.modulate = Color(1.0, 0.7, 0.3)
+			skip_btn.visible = false
+		"game_over":
+			phase_label.text = "— GAME OVER —"
+			phase_label.modulate = Color(0.8, 0.8, 0.8)
+			skip_btn.visible = false
+			_clear_target_highlights()
+
+# ── Win / Lose ────────────────────────────────────────────────────────────────
+
+func _on_combat_ended(player_won: bool) -> void:
 	_refresh_all_units()
-	cancel_btn.visible = false
+	if player_won:
+		win_screen.visible = true
+	else:
+		lose_screen.visible = true
 
-func _on_bunny_clicked(bunny: UnitData) -> void:
-	manager.try_target_ally(bunny)
-	_clear_targeting_highlight()
-	_rebuild_hand()
-	_refresh_all_units()
-	cancel_btn.visible = false
+# ── Log ───────────────────────────────────────────────────────────────────────
 
-func _on_cancel() -> void:
-	manager.cancel_targeting()
-	_clear_targeting_highlight()
-	cancel_btn.visible = false
+func _on_back_to_menu() -> void:
+	if manager._tick_timer:
+		manager._tick_timer.stop()
+	get_tree().change_scene_to_file("res://src/menus/debug_menu.tscn")
 
-func _on_end_turn() -> void:
-	manager.end_turn()
-	_rebuild_hand()
-	_refresh_all_units()
-	cancel_btn.visible = false
-
-func _on_state_changed(new_state: String) -> void:
-	phase_label.text = new_state.to_upper()
-	end_turn_btn.disabled = (manager.phase != CombatManager.Phase.PLAYER_TURN)
+func _append_log(text: String) -> void:
+	var lines = log_label.text.split("\n") if log_label.text != "" else []
+	lines.append(text)
+	if lines.size() > 7:
+		lines = lines.slice(lines.size() - 7)
+	log_label.text = "\n".join(lines)

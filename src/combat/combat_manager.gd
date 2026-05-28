@@ -1,63 +1,69 @@
 class_name CombatManager
 extends Node
 
+# ── Constants ─────────────────────────────────────────────────────────────────
+const MANA_THRESHOLD: int = 5
+const TICK_INTERVAL: float = 0.6   # seconds per tick — lower = faster
+
 # ── Signals ───────────────────────────────────────────────────────────────────
-signal state_changed(new_state: String)
+signal mana_changed(current: int, threshold: int)
+signal phase_changed(phase_name: String)
+signal hand_changed()
+signal units_changed()
+signal combat_ended(player_won: bool)
 signal log_message(text: String)
 
+# ── Phase ─────────────────────────────────────────────────────────────────────
+enum Phase { TICKING, PLAYER_CAN_ACT, TARGETING, GAME_OVER }
+var phase: Phase = Phase.TICKING
+
 # ── State ─────────────────────────────────────────────────────────────────────
-enum Phase { PLAYER_TURN, TARGETING, BEAT, GAME_OVER }
+var mana: int = 0
+var tick_count: int = 0
+var bunnies: Array = []     # Array[UnitData]
+var enemies: Array = []     # Array[UnitData]
+var hand: Array = []        # Array[CardData] — current draw
 
-var phase: Phase = Phase.PLAYER_TURN
-var beat_count: int = 0
+var selected_card: CardData = null   # card awaiting target selection
+var _threshold_crossed: bool = false # prevents re-draw while mana stays >= threshold
 
-var bunnies: Array = []   # Array[UnitData]
-var enemies: Array = []   # Array[UnitData]
-var hand: Array = []      # Array[CardData] currently in hand
+var _tick_timer: Timer
 
-var selected_card: CardData = null
-var pending_effect_target: String = ""  # "enemy" or "ally"
+# ── Setup ─────────────────────────────────────────────────────────────────────
+func _ready() -> void:
+	_tick_timer = Timer.new()
+	_tick_timer.wait_time = TICK_INTERVAL
+	_tick_timer.one_shot = false
+	_tick_timer.autostart = false
+	_tick_timer.timeout.connect(_on_tick)
+	add_child(_tick_timer)
 
-# weakness_bonus_next: track for buff-next-card — future extension point
-
-# ── Node references (set by combat.gd after scene ready) ──────────────────────
-var ui_hand_node: Node = null        # the HBoxContainer for cards
-var ui_enemies_node: Node = null
-var ui_bunnies_node: Node = null
-var ui_log_label: Node = null
-var ui_beat_label: Node = null
-var ui_end_turn_btn: Node = null
-var ui_win_screen: Node = null
-var ui_lose_screen: Node = null
-
-# ── Initialization ────────────────────────────────────────────────────────────
 func setup() -> void:
 	_build_bunnies()
 	_build_enemies()
-	draw_initial_hand()
-	refresh_ui()
-	emit_log("Combat start! Draw your hand and play cards.")
+	mana = 0
+	tick_count = 0
+	phase = Phase.TICKING
+	_threshold_crossed = false
+	_tick_timer.start()
+	_emit_log("Combat started! Filling mana...")
 
+# ── Build units ───────────────────────────────────────────────────────────────
 func _build_bunnies() -> void:
-	var defs = CardDefinitions.get_all_decks()
-	var configs = [
-		{id="bunny_a", name="Bunny A", hp=20, color=Color(0.8,0.5,0.5)},
-		{id="bunny_b", name="Bunny B", hp=16, color=Color(0.5,0.5,0.9)},
-		{id="bunny_c", name="Bunny C", hp=18, color=Color(0.5,0.8,0.5)},
+	var cfgs = [
+		{id="bunny_a", name="Bunny A", hp=24, counter=4, color=Color(0.85,0.55,0.55), pos=Vector2i(2,1)},
+		{id="bunny_b", name="Bunny B", hp=18, counter=3, color=Color(0.55,0.55,0.9),  pos=Vector2i(1,0)},
+		{id="bunny_c", name="Bunny C", hp=20, counter=3, color=Color(0.55,0.85,0.55), pos=Vector2i(0,1)},
 	]
-	for cfg in configs:
+	var decks = CardDefinitions.get_all_decks()
+	for cfg in cfgs:
 		var u = UnitData.new()
-		u.id = cfg.id
-		u.unit_name = cfg.name
-		u.max_hp = cfg.hp
-		u.current_hp = cfg.hp
-		u.max_counter = 3
-		u.current_counter = 3
-		u.color = cfg.color
-		u.owner_id = cfg.id
-		u.is_enemy = false
-		# Deep copy deck
-		for card in defs[cfg.id]:
+		u.id = cfg.id;  u.unit_name = cfg.name
+		u.max_hp = cfg.hp;  u.current_hp = cfg.hp
+		u.max_counter = cfg.counter;  u.current_counter = cfg.counter
+		u.color = cfg.color;  u.grid_pos = cfg.pos
+		u.owner_id = cfg.id;  u.is_enemy = false
+		for card in decks[cfg.id]:
 			u.deck.append(card.copy())
 		u.deck.shuffle()
 		bunnies.append(u)
@@ -65,197 +71,255 @@ func _build_bunnies() -> void:
 func _build_enemies() -> void:
 	for edef in CardDefinitions.get_enemies():
 		var u = UnitData.new()
-		u.id = edef.id
-		u.unit_name = edef.unit_name
-		u.max_hp = edef.max_hp
-		u.current_hp = edef.max_hp
-		u.max_counter = edef.max_counter
-		u.current_counter = edef.max_counter
-		u.color = edef.color
-		u.is_enemy = true
-		u.intent_list = edef.intent_list
+		u.id = edef.id;  u.unit_name = edef.unit_name
+		u.max_hp = edef.max_hp;  u.current_hp = edef.max_hp
+		u.max_counter = edef.max_counter;  u.current_counter = edef.max_counter
+		u.color = edef.color;  u.grid_pos = edef.grid_pos
+		u.is_enemy = true;  u.intent_list = edef.intent_list
 		enemies.append(u)
 
-# ── Hand management ───────────────────────────────────────────────────────────
-func draw_initial_hand() -> void:
-	hand.clear()
-	for b in bunnies:
-		if not b.is_dead():
-			hand.append_array(b.draw_cards(2))
+# ── Tick loop ─────────────────────────────────────────────────────────────────
+func _on_tick() -> void:
+	if phase != Phase.TICKING:
+		return   # timer runs always; we only process ticks in TICKING state
 
-func draw_extra_per_bunny(n: int) -> void:
-	for b in bunnies:
-		if not b.is_dead():
-			hand.append_array(b.draw_cards(n))
+	tick_count += 1
 
-# ── Card playing ──────────────────────────────────────────────────────────────
-func try_select_card(card: CardData) -> void:
-	if phase != Phase.PLAYER_TURN:
-		return
-	selected_card = card
-	match card.target_type:
-		CardData.TargetType.SINGLE_ENEMY:
-			emit_log("Select an enemy target.")
-			phase = Phase.TARGETING
-			pending_effect_target = "enemy"
-		CardData.TargetType.ALL_ENEMIES:
-			_execute_card_all_enemies(card)
-		CardData.TargetType.SINGLE_ALLY:
-			emit_log("Select a bunny target.")
-			phase = Phase.TARGETING
-			pending_effect_target = "ally"
-		CardData.TargetType.SELF:
-			var owner = _get_bunny(card.owner_id)
-			if owner:
-				_execute_card_on_unit(card, owner)
-	state_changed.emit("player_turn")
-
-func try_target_enemy(enemy: UnitData) -> void:
-	if phase != Phase.TARGETING or pending_effect_target != "enemy":
-		return
-	if enemy.is_dead():
-		return
-	_execute_card_on_unit(selected_card, enemy)
-
-func try_target_ally(bunny: UnitData) -> void:
-	if phase != Phase.TARGETING or pending_effect_target != "ally":
-		return
-	if bunny.is_dead():
-		return
-	_execute_card_on_unit(selected_card, bunny)
-
-func cancel_targeting() -> void:
-	if phase == Phase.TARGETING:
-		phase = Phase.PLAYER_TURN
-		selected_card = null
-		emit_log("Cancelled.")
-		state_changed.emit("player_turn")
-
-func _execute_card_on_unit(card: CardData, target: UnitData) -> void:
-	var owner = _get_bunny(card.owner_id)
-	for fx in card.effects:
-		match fx.type:
-			CardData.EffectType.DAMAGE:
-				var dealt = target.take_damage(fx.value)
-				emit_log("%s → %s: %d damage (-%d HP)" % [card.card_name, target.unit_name, fx.value, dealt])
-			CardData.EffectType.HEAL:
-				var heal_target = target
-				if fx.has("target") and fx.target == "self" and owner:
-					heal_target = owner
-				heal_target.heal(fx.value)
-				emit_log("%s heals %s for %d." % [card.card_name, heal_target.unit_name, fx.value])
-			CardData.EffectType.SHIELD:
-				target.add_shield(fx.value)
-				emit_log("%s gives %s +%d shield." % [card.card_name, target.unit_name, fx.value])
-			CardData.EffectType.REDUCE_COUNTER:
-				var ctr_target = target
-				if fx.has("target") and fx.target == "self" and owner:
-					ctr_target = owner
-				ctr_target.reduce_counter(fx.value)
-				emit_log("%s reduces %s counter by %d." % [card.card_name, ctr_target.unit_name, fx.value])
-			CardData.EffectType.WEAKNESS:
-				target.weakness += fx.value
-				emit_log("%s applies %d weakness to %s." % [card.card_name, fx.value, target.unit_name])
-			CardData.EffectType.DRAW:
-				draw_extra_per_bunny(fx.value)
-				emit_log("Lucky Clover! Drew extra cards.")
-
-	# Remove card from hand, discard if not consumable
-	hand.erase(card)
-	if owner:
-		owner.discard_card(card)
-
-	phase = Phase.PLAYER_TURN
-	selected_card = null
-	pending_effect_target = ""
-	_check_game_over()
-	refresh_ui()
-
-func _execute_card_all_enemies(card: CardData) -> void:
-	for e in enemies:
-		if not e.is_dead():
-			_execute_card_on_unit(card, e)
-	# _execute_card_on_unit handles hand removal on first call but we need to
-	# handle the multi-target case; card is already removed after first call
-	# above — this is fine since erase on missing element is a no-op in Godot.
-
-# ── Beat resolution ───────────────────────────────────────────────────────────
-func end_turn() -> void:
-	if phase != Phase.PLAYER_TURN:
-		return
-	phase = Phase.BEAT
-	beat_count += 1
-	emit_log("─── Beat %d ───" % beat_count)
-
-	# Discard remaining hand
-	for card in hand:
-		var owner = _get_bunny(card.owner_id)
-		if owner:
-			owner.discard_card(card)
-	hand.clear()
-
-	# Tick all counters
-	var acting_units: Array = []
+	# Decrement all counters, collect units that hit 0
+	var acting: Array = []
 	for u in bunnies + enemies:
 		if u.is_dead():
 			continue
 		u.current_counter -= 1
 		if u.current_counter <= 0:
-			acting_units.append(u)
+			acting.append(u)
 
-	# Resolve acting units: enemies first (player chose not to block in time)
-	for u in acting_units:
+	# Resolve: enemies auto-act; all units reset counter
+	for u in acting:
 		if u.is_dead():
 			continue
 		if u.is_enemy:
 			_resolve_enemy_action(u)
 		u.current_counter = u.max_counter
-		u.advance_intent()
+		if u.is_enemy:
+			u.advance_intent()
+
+	units_changed.emit()
 
 	if _check_game_over():
 		return
 
-	# Draw new hand
-	draw_initial_hand()
-	phase = Phase.PLAYER_TURN
-	emit_log("Draw phase — play your cards!")
-	refresh_ui()
+	# Increment mana; detect threshold crossing
+	var was_below: bool = mana < MANA_THRESHOLD
+	mana += 1
+	mana_changed.emit(mana, MANA_THRESHOLD)
 
+	if was_below and mana >= MANA_THRESHOLD:
+		_threshold_crossed = true
+		_draw_hand()
+		phase = Phase.PLAYER_CAN_ACT
+		phase_changed.emit("player_can_act")
+		_emit_log("Mana ready! Play a card or skip. (%d cards in hand)" % hand.size())
+
+# ── Enemy actions ─────────────────────────────────────────────────────────────
 func _resolve_enemy_action(enemy: UnitData) -> void:
 	var intent = enemy.current_intent()
 	if intent.is_empty():
 		return
-	match intent.type:
+
+	var alive_bunnies = bunnies.filter(func(b): return not b.is_dead())
+	if alive_bunnies.is_empty():
+		return
+
+	match intent.get("type", ""):
 		"attack":
-			# Target random living bunny
-			var targets = bunnies.filter(func(b): return not b.is_dead())
-			if targets.is_empty():
-				return
-			var t: UnitData = targets[randi() % targets.size()]
-			var dealt = t.take_damage(intent.value)
-			emit_log("%s attacks %s for %d (-%d HP)!" % [enemy.unit_name, t.unit_name, intent.value, dealt])
+			var t: UnitData = alive_bunnies[randi() % alive_bunnies.size()]
+			var dmg = _deal_damage_to(enemy, t, intent.value)
+			if intent.has("weakness"):
+				t.weakness += intent.weakness
+				_emit_log("%s hits %s for %d + applies weakness!" % [enemy.unit_name, t.unit_name, dmg])
+			else:
+				_emit_log("%s attacks %s for %d." % [enemy.unit_name, t.unit_name, dmg])
+
+		"attack_row":
+			var row: int = intent.get("row", 0)
+			var targets = alive_bunnies.filter(func(b): return b.grid_pos.x == row)
+			for t in targets:
+				_deal_damage_to(enemy, t, intent.value)
+			_emit_log("%s Row Slam! Row %d takes %d dmg." % [enemy.unit_name, row, intent.value])
+
+		"attack_col":
+			var col: int = intent.get("col", 0)
+			var targets = alive_bunnies.filter(func(b): return b.grid_pos.y == col)
+			for t in targets:
+				_deal_damage_to(enemy, t, intent.value)
+			_emit_log("%s Column Crush! Col %d takes %d dmg." % [enemy.unit_name, col, intent.value])
+
 		"attack_all":
-			for b in bunnies:
-				if not b.is_dead():
-					var dealt = b.take_damage(intent.value)
-					emit_log("%s hits %s for %d!" % [enemy.unit_name, b.unit_name, dealt])
+			for t in alive_bunnies:
+				_deal_damage_to(enemy, t, intent.value)
+			_emit_log("%s hits all bunnies for %d!" % [enemy.unit_name, intent.value])
 
-# ── Win/Lose ──────────────────────────────────────────────────────────────────
+func _deal_damage_to(source: UnitData, target: UnitData, amount: int) -> int:
+	var dealt = target.take_damage(amount)
+	return dealt
+
+# ── Card play ─────────────────────────────────────────────────────────────────
+func try_play_card(card: CardData) -> void:
+	if phase != Phase.PLAYER_CAN_ACT:
+		return
+	if mana < card.mana_cost:
+		_emit_log("Not enough mana! (%d/%d)" % [mana, card.mana_cost])
+		return
+
+	if card.needs_targeting():
+		selected_card = card
+		phase = Phase.TARGETING
+		phase_changed.emit("targeting")
+	else:
+		# Auto-resolve (SELF, ALL_ENEMIES, ALL_ALLIES)
+		var auto_target: UnitData = null
+		match card.target_type:
+			CardData.TargetType.SELF:
+				auto_target = _get_bunny(card.owner_id)
+			CardData.TargetType.ALL_ENEMIES:
+				auto_target = enemies.filter(func(e): return not e.is_dead()).front()
+			CardData.TargetType.ALL_ALLIES:
+				auto_target = bunnies.filter(func(b): return not b.is_dead()).front()
+		if auto_target:
+			_execute_card(card, auto_target)
+
+func confirm_target(target: UnitData) -> void:
+	if phase != Phase.TARGETING or selected_card == null:
+		return
+	var card = selected_card
+	selected_card = null
+	_execute_card(card, target)
+
+func cancel_targeting() -> void:
+	if phase != Phase.TARGETING:
+		return
+	selected_card = null
+	phase = Phase.PLAYER_CAN_ACT
+	phase_changed.emit("player_can_act")
+
+func skip_action() -> void:
+	if phase != Phase.PLAYER_CAN_ACT:
+		return
+	_return_hand_to_decks()
+	# Soft-reset mana so next threshold crossing draws a fresh hand
+	mana = MANA_THRESHOLD - 1
+	_threshold_crossed = false
+	phase = Phase.TICKING
+	mana_changed.emit(mana, MANA_THRESHOLD)
+	phase_changed.emit("ticking")
+	hand_changed.emit()
+	_emit_log("Skipped.")
+
+# ── Card execution ────────────────────────────────────────────────────────────
+func _execute_card(card: CardData, primary_target: UnitData) -> void:
+	var targets: Array = _resolve_targets(card, primary_target)
+	var owner: UnitData = _get_bunny(card.owner_id)
+
+	for t in targets:
+		_apply_effects(card, t, owner)
+
+	# Spend mana, remove card from hand, owner discards it
+	mana -= card.mana_cost
+	hand.erase(card)
+	if owner:
+		owner.discard_card(card)
+
+	_emit_log("Played [%s] on %s. Mana: %d" % [card.card_name, primary_target.unit_name, mana])
+
+	units_changed.emit()
+	if _check_game_over():
+		return
+
+	# If mana dropped below threshold, return remaining hand and resume ticking
+	if mana < MANA_THRESHOLD:
+		_return_hand_to_decks()
+		_threshold_crossed = false
+		phase = Phase.TICKING
+		phase_changed.emit("ticking")
+	else:
+		# Still at/above threshold — player can continue acting with same hand
+		phase = Phase.PLAYER_CAN_ACT
+		phase_changed.emit("player_can_act")
+
+	hand_changed.emit()
+
+func _resolve_targets(card: CardData, primary: UnitData) -> Array:
+	match card.target_type:
+		CardData.TargetType.SINGLE_ENEMY, CardData.TargetType.SINGLE_ALLY, CardData.TargetType.SELF:
+			return [primary]
+		CardData.TargetType.ROW_ENEMY:
+			return enemies.filter(func(e): return not e.is_dead() and e.grid_pos.x == primary.grid_pos.x)
+		CardData.TargetType.COL_ENEMY:
+			return enemies.filter(func(e): return not e.is_dead() and e.grid_pos.y == primary.grid_pos.y)
+		CardData.TargetType.ROW_ALLY:
+			return bunnies.filter(func(b): return not b.is_dead() and b.grid_pos.x == primary.grid_pos.x)
+		CardData.TargetType.COL_ALLY:
+			return bunnies.filter(func(b): return not b.is_dead() and b.grid_pos.y == primary.grid_pos.y)
+		CardData.TargetType.ALL_ENEMIES:
+			return enemies.filter(func(e): return not e.is_dead())
+		CardData.TargetType.ALL_ALLIES:
+			return bunnies.filter(func(b): return not b.is_dead())
+	return [primary]
+
+func _apply_effects(card: CardData, target: UnitData, owner: UnitData) -> void:
+	for fx in card.effects:
+		match fx.type:
+			CardData.EffectType.DAMAGE:
+				var dealt = target.take_damage(fx.value)
+				if dealt > 0:
+					_emit_log("  %s → %s: %d dmg" % [card.card_name, target.unit_name, dealt])
+			CardData.EffectType.HEAL:
+				target.heal(fx.value)
+				_emit_log("  %s heals %s +%d HP" % [card.card_name, target.unit_name, fx.value])
+			CardData.EffectType.SHIELD:
+				var amount: int = fx.value
+				if fx.has("bonus_if_low_hp") and owner != null and owner.hp_pct() < 0.5:
+					amount += fx.get("bonus_if_low_hp")
+				target.add_shield(amount)
+				_emit_log("  %s gives %s +%d shield" % [card.card_name, target.unit_name, amount])
+			CardData.EffectType.REDUCE_COUNTER:
+				target.reduce_counter(fx.value)
+				_emit_log("  %s reduces %s counter by %d" % [card.card_name, target.unit_name, fx.value])
+			CardData.EffectType.WEAKNESS:
+				target.weakness += fx.value
+				_emit_log("  %s applies %d weakness to %s" % [card.card_name, fx.value, target.unit_name])
+
+# ── Hand management ───────────────────────────────────────────────────────────
+func _draw_hand() -> void:
+	hand.clear()
+	for b in bunnies:
+		if not b.is_dead():
+			hand.append_array(b.draw_cards(2))
+	hand_changed.emit()
+
+func _return_hand_to_decks() -> void:
+	for card in hand:
+		var owner = _get_bunny(card.owner_id)
+		if owner:
+			owner.return_to_bottom(card)
+	hand.clear()
+
+# ── Win / Lose ────────────────────────────────────────────────────────────────
 func _check_game_over() -> bool:
-	var all_enemies_dead = enemies.all(func(e): return e.is_dead())
-	var all_bunnies_dead = bunnies.all(func(b): return b.is_dead())
-
-	if all_enemies_dead:
+	if enemies.all(func(e): return e.is_dead()):
 		phase = Phase.GAME_OVER
-		emit_log("✨ Victory! All enemies defeated!")
-		if ui_win_screen:
-			ui_win_screen.visible = true
+		_tick_timer.stop()
+		_emit_log("✨ Victory!")
+		combat_ended.emit(true)
+		phase_changed.emit("game_over")
 		return true
-	if all_bunnies_dead:
+	if bunnies.all(func(b): return b.is_dead()):
 		phase = Phase.GAME_OVER
-		emit_log("💀 Defeat... all bunnies fell.")
-		if ui_lose_screen:
-			ui_lose_screen.visible = true
+		_tick_timer.stop()
+		_emit_log("💀 Defeat.")
+		combat_ended.emit(false)
+		phase_changed.emit("game_over")
 		return true
 	return false
 
@@ -266,17 +330,12 @@ func _get_bunny(owner_id: String) -> UnitData:
 			return b
 	return null
 
-func emit_log(text: String) -> void:
-	log_message.emit(text)
-	if ui_log_label:
-		# Keep last 6 lines
-		var lines = ui_log_label.text.split("\n")
-		lines.append(text)
-		if lines.size() > 8:
-			lines = lines.slice(lines.size() - 8)
-		ui_log_label.text = "\n".join(lines)
+func get_unit_at(pos: Vector2i, is_enemy_side: bool) -> UnitData:
+	var pool: Array = enemies if is_enemy_side else bunnies
+	for u in pool:
+		if u.grid_pos == pos and not u.is_dead():
+			return u
+	return null
 
-func refresh_ui() -> void:
-	state_changed.emit(Phase.keys()[phase].to_lower())
-	if ui_beat_label:
-		ui_beat_label.text = "Beat: %d" % beat_count
+func _emit_log(text: String) -> void:
+	log_message.emit(text)

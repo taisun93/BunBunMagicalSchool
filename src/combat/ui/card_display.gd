@@ -1,57 +1,59 @@
+## Card widget shown in the shared hand row.
 extends PanelContainer
 
 signal card_clicked(card: CardData)
 
 var card_data: CardData = null
+var _highlighted: bool = false
 
-# Owner color map — set from combat scene
-const OWNER_COLORS = {
-	"bunny_a": Color(0.8, 0.5, 0.5),
-	"bunny_b": Color(0.5, 0.5, 0.9),
-	"bunny_c": Color(0.5, 0.8, 0.5),
+const OWNER_COLORS: Dictionary = {
+	"bunny_a": Color(0.85, 0.55, 0.55),
+	"bunny_b": Color(0.55, 0.55, 0.9),
+	"bunny_c": Color(0.55, 0.85, 0.55),
 }
 
-@onready var name_label: Label = $VBox/NameRow/NameLabel
-@onready var consumable_label: Label = $VBox/NameRow/ConsumableLabel
+@onready var owner_strip: ColorRect = $OwnerStrip
+@onready var name_label: Label = $VBox/TopRow/NameLabel
+@onready var mana_label: Label = $VBox/TopRow/ManaLabel
+@onready var consumable_label: Label = $VBox/TopRow/ConsumableLabel
 @onready var tags_label: Label = $VBox/TagsLabel
 @onready var desc_label: Label = $VBox/DescLabel
-@onready var owner_strip: ColorRect = $OwnerStrip
 
 func setup(data: CardData) -> void:
 	card_data = data
 	name_label.text = data.card_name
-	desc_label.text = data.description
-	tags_label.text = " ".join(data.tags.map(func(t): return "[%s]" % t))
+	mana_label.text = "◆%d" % data.mana_cost
 	consumable_label.visible = data.consumable
-	consumable_label.text = "★"
+	tags_label.text = " ".join(data.tags.map(func(t): return "[%s]" % t))
+	desc_label.text = data.description
 
-	# Color the owner strip
 	if OWNER_COLORS.has(data.owner_id):
 		owner_strip.color = OWNER_COLORS[data.owner_id]
 
-	# Consumable cards get a slightly different background
-	if data.consumable:
-		var sb = StyleBoxFlat.new()
-		sb.bg_color = Color(0.25, 0.22, 0.15)
-		sb.border_color = Color(0.9, 0.8, 0.2)
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(4)
-		add_theme_stylebox_override("panel", sb)
-	else:
-		var sb = StyleBoxFlat.new()
-		sb.bg_color = Color(0.15, 0.15, 0.2)
-		sb.border_color = Color(0.5, 0.5, 0.7)
-		sb.set_border_width_all(1)
-		sb.set_corner_radius_all(4)
-		add_theme_stylebox_override("panel", sb)
+	_apply_style()
 
 func set_highlighted(on: bool) -> void:
-	var sb = get_theme_stylebox("panel").duplicate()
-	if on:
+	_highlighted = on
+	_apply_style()
+
+func set_affordable(can_afford: bool) -> void:
+	mana_label.modulate = Color.WHITE if can_afford else Color(0.6, 0.4, 0.4)
+
+func _apply_style() -> void:
+	var sb = StyleBoxFlat.new()
+	sb.set_corner_radius_all(4)
+	if _highlighted:
+		sb.bg_color = Color(0.2, 0.2, 0.12)
 		sb.border_color = Color(1.0, 1.0, 0.3)
 		sb.set_border_width_all(3)
+	elif card_data != null and card_data.consumable:
+		sb.bg_color = Color(0.22, 0.18, 0.1)
+		sb.border_color = Color(0.9, 0.75, 0.2)
+		sb.set_border_width_all(2)
 	else:
-		sb.set_border_width_all(1 if not card_data.consumable else 2)
+		sb.bg_color = Color(0.12, 0.12, 0.18)
+		sb.border_color = Color(0.35, 0.35, 0.5)
+		sb.set_border_width_all(1)
 	add_theme_stylebox_override("panel", sb)
 
 func _gui_input(event: InputEvent) -> void:

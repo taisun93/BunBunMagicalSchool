@@ -14,9 +14,9 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.08, 0.08, 0.12, 1)
+color = Color(0.07, 0.07, 0.1, 1)
 
-[node name="Layout" type="VBoxContainer" parent="."]
+[node name="MainLayout" type="VBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -25,83 +25,106 @@ offset_left = 12
 offset_top = 8
 offset_right = -12
 offset_bottom = -8
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
-[node name="UIArea" type="HBoxContainer" parent="Layout"]
+[node name="TopBar" type="HBoxContainer" parent="MainLayout"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 50)
-
-[node name="PhaseLabel" type="Label" parent="Layout/UIArea"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.9, 0.9, 0.5, 1)
-text = "PLAYER TURN"
-
-[node name="BeatLabel" type="Label" parent="Layout/UIArea"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "Beat: 0"
-
-[node name="CancelBtn" type="Button" parent="Layout/UIArea"]
-layout_mode = 2
-text = "Cancel"
-visible = false
-
-[node name="EndTurnBtn" type="Button" parent="Layout/UIArea"]
-layout_mode = 2
-custom_minimum_size = Vector2(110, 0)
-text = "End Turn ▶"
-
-[node name="BoardArea" type="VBoxContainer" parent="Layout"]
-layout_mode = 2
-size_flags_vertical = 3
+custom_minimum_size = Vector2(0, 36)
 theme_override_constants/separation = 12
 
-[node name="EnemyHeader" type="Label" parent="Layout/BoardArea"]
+[node name="ManaArea" type="HBoxContainer" parent="MainLayout/TopBar"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
-theme_override_colors/font_color = Color(0.7, 0.4, 0.4, 1)
-text = "ENEMIES"
+size_flags_horizontal = 3
 
-[node name="EnemyRow" type="HBoxContainer" parent="Layout/BoardArea"]
+[node name="ManaLabel" type="Label" parent="MainLayout/TopBar/ManaArea"]
 layout_mode = 2
-theme_override_constants/separation = 16
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.55, 0.8, 1.0, 1)
+text = "MANA  □□□□□  0/5"
 
-[node name="Divider" type="HSeparator" parent="Layout/BoardArea"]
+[node name="PhaseLabel" type="Label" parent="MainLayout/TopBar"]
 layout_mode = 2
+custom_minimum_size = Vector2(150, 0)
+theme_override_font_sizes/font_size = 13
+text = "⏳ TICKING"
+horizontal_alignment = 1
 
-[node name="BunnyHeader" type="Label" parent="Layout/BoardArea"]
+[node name="SkipBtn" type="Button" parent="MainLayout/TopBar"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
-theme_override_colors/font_color = Color(0.4, 0.7, 0.4, 1)
-text = "YOUR PARTY"
+custom_minimum_size = Vector2(80, 0)
+theme_override_font_sizes/font_size = 13
+text = "Skip ⏩"
+visible = false
 
-[node name="BunnyRow" type="HBoxContainer" parent="Layout/BoardArea"]
+[node name="BattleArea" type="HBoxContainer" parent="MainLayout"]
 layout_mode = 2
-theme_override_constants/separation = 16
+size_flags_vertical = 3
+alignment = 1
+theme_override_constants/separation = 24
 
-[node name="HandArea" type="VBoxContainer" parent="Layout"]
+[node name="EnemySide" type="VBoxContainer" parent="MainLayout/BattleArea"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 160)
 theme_override_constants/separation = 4
 
-[node name="HandHeader" type="Label" parent="Layout/HandArea"]
+[node name="EnemyHeader" type="Label" parent="MainLayout/BattleArea/EnemySide"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
-theme_override_colors/font_color = Color(0.6, 0.6, 0.8, 1)
+theme_override_colors/font_color = Color(0.9, 0.5, 0.5, 1)
+text = "ENEMIES"
+horizontal_alignment = 1
+
+[node name="EnemyGrid" type="GridContainer" parent="MainLayout/BattleArea/EnemySide"]
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 3
+
+[node name="VSLabel" type="Label" parent="MainLayout/BattleArea"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.5, 0.5, 0.55, 1)
+text = "⚔"
+vertical_alignment = 1
+
+[node name="PlayerSide" type="VBoxContainer" parent="MainLayout/BattleArea"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="PlayerHeader" type="Label" parent="MainLayout/BattleArea/PlayerSide"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.5, 0.9, 0.5, 1)
+text = "YOUR PARTY"
+horizontal_alignment = 1
+
+[node name="PlayerGrid" type="GridContainer" parent="MainLayout/BattleArea/PlayerSide"]
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 3
+
+[node name="HandArea" type="VBoxContainer" parent="MainLayout"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 152)
+theme_override_constants/separation = 4
+
+[node name="HandHeader" type="Label" parent="MainLayout/HandArea"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.6, 0.6, 0.75, 1)
 text = "HAND"
 
-[node name="HandRow" type="HBoxContainer" parent="Layout/HandArea"]
+[node name="HandRow" type="HBoxContainer" parent="MainLayout/HandArea"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="LogLabel" type="Label" parent="Layout"]
+[node name="LogLabel" type="Label" parent="MainLayout"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 80)
+custom_minimum_size = Vector2(0, 90)
 theme_override_font_sizes/font_size = 10
-theme_override_colors/font_color = Color(0.75, 0.75, 0.75, 1)
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
 text = ""
 autowrap_mode = 3
 
@@ -110,7 +133,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0, 0, 0, 0.75)
+color = Color(0, 0, 0, 0.78)
 visible = false
 
 [node name="WinLabel" type="Label" parent="WinScreen"]
@@ -120,22 +143,35 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -200
-offset_top = -40
-offset_right = 200
-offset_bottom = 40
-theme_override_font_sizes/font_size = 36
-theme_override_colors/font_color = Color(0.9, 1, 0.5, 1)
-text = "✨ VICTORY ✨"
+offset_left = -240
+offset_top = -60
+offset_right = 240
+offset_bottom = 60
+theme_override_font_sizes/font_size = 40
+theme_override_colors/font_color = Color(0.9, 1.0, 0.5, 1)
+text = "✨  VICTORY  ✨"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="WinBackBtn" type="Button" parent="WinScreen"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -80
+offset_top = 30
+offset_right = 80
+offset_bottom = 65
+text = "Back to Menu"
 
 [node name="LoseScreen" type="ColorRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0, 0, 0, 0.75)
+color = Color(0, 0, 0, 0.78)
 visible = false
 
 [node name="LoseLabel" type="Label" parent="LoseScreen"]
@@ -145,12 +181,28 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -200
-offset_top = -40
-offset_right = 200
-offset_bottom = 40
-theme_override_font_sizes/font_size = 36
-theme_override_colors/font_color = Color(1, 0.4, 0.4, 1)
-text = "💀 DEFEAT 💀"
+offset_left = -240
+offset_top = -60
+offset_right = 240
+offset_bottom = 60
+theme_override_font_sizes/font_size = 40
+theme_override_colors/font_color = Color(1.0, 0.4, 0.4, 1)
+text = "💀  DEFEAT  💀"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="LoseBackBtn" type="Button" parent="LoseScreen"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -80
+offset_top = 30
+offset_right = 80
+offset_bottom = 65
+text = "Back to Menu"
+
+[connection signal="pressed" from="WinScreen/WinBackBtn" to="." method="_on_back_to_menu"]
+[connection signal="pressed" from="LoseScreen/LoseBackBtn" to="." method="_on_back_to_menu"]

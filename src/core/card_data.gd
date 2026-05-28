@@ -2,10 +2,15 @@ class_name CardData
 extends Resource
 
 enum TargetType {
-	SINGLE_ENEMY,
+	SINGLE_ENEMY,   # click one enemy
+	SINGLE_ALLY,    # click one ally
+	SELF,           # auto-target owner
+	ROW_ENEMY,      # all enemies in clicked enemy's row
+	COL_ENEMY,      # all enemies in clicked enemy's column
+	ROW_ALLY,       # all allies in clicked ally's row
+	COL_ALLY,       # all allies in clicked ally's column
 	ALL_ENEMIES,
-	SINGLE_ALLY,
-	SELF
+	ALL_ALLIES,
 }
 
 enum EffectType {
@@ -13,26 +18,31 @@ enum EffectType {
 	HEAL,
 	SHIELD,
 	REDUCE_COUNTER,
-	DRAW,
-	WEAKNESS  # enemy takes +1 dmg per stack next hit
+	WEAKNESS,
 }
 
 var id: String = ""
 var card_name: String = ""
 var description: String = ""
-var tags: Array = []          # e.g. ["force"], ["hex"], ["charm"]
+var tags: Array = []
+var mana_cost: int = 1
 var consumable: bool = false
-var owner_id: String = ""     # "bunny_a", "bunny_b", "bunny_c"
+var owner_id: String = ""
 var target_type: TargetType = TargetType.SINGLE_ENEMY
-var effects: Array = []       # Array of {type: EffectType, value: int}
+var effects: Array = []
+# effects entries: {type: EffectType, value: int}
+# optional key: bonus_if_low_hp (int) — extra shield value if owner HP < 50%
 
-func _init(p_id: String = "", p_name: String = "", p_desc: String = "",
-		p_tags: Array = [], p_consumable: bool = false, p_owner: String = "",
-		p_target: TargetType = TargetType.SINGLE_ENEMY, p_effects: Array = []) -> void:
+func _init(
+		p_id: String = "", p_name: String = "", p_desc: String = "",
+		p_tags: Array = [], p_cost: int = 1, p_consumable: bool = false,
+		p_owner: String = "", p_target: TargetType = TargetType.SINGLE_ENEMY,
+		p_effects: Array = []) -> void:
 	id = p_id
 	card_name = p_name
 	description = p_desc
 	tags = p_tags
+	mana_cost = p_cost
 	consumable = p_consumable
 	owner_id = p_owner
 	target_type = p_target
@@ -40,4 +50,15 @@ func _init(p_id: String = "", p_name: String = "", p_desc: String = "",
 
 func copy() -> CardData:
 	return CardData.new(id, card_name, description, tags.duplicate(),
-		consumable, owner_id, target_type, effects.duplicate(true))
+		mana_cost, consumable, owner_id, target_type, effects.duplicate(true))
+
+## True if this card needs the player to click a target unit
+func needs_targeting() -> bool:
+	return target_type not in [TargetType.SELF, TargetType.ALL_ENEMIES, TargetType.ALL_ALLIES]
+
+## True if the target must be an enemy
+func targets_enemy() -> bool:
+	return target_type in [
+		TargetType.SINGLE_ENEMY, TargetType.ROW_ENEMY,
+		TargetType.COL_ENEMY, TargetType.ALL_ENEMIES
+	]
