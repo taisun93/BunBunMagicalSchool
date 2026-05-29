@@ -52,11 +52,7 @@ func _style_badge(panel: PanelContainer, color: Color) -> void:
 func setup(data: UnitData) -> void:
 	unit_data = data
 	portrait.color = data.color
-	# ATK badge: red for enemies (auto-attack damage), steel-blue for bunnies (shield count)
-	if data.is_enemy:
-		_style_badge(atk_badge, Color(0.72, 0.22, 0.22))
-	else:
-		_style_badge(atk_badge, Color(0.20, 0.40, 0.72))
+	_style_badge(atk_badge, Color(0.72, 0.22, 0.22))   # always red — attack damage / shield
 	refresh()
 
 func refresh() -> void:
@@ -65,11 +61,13 @@ func refresh() -> void:
 
 	name_label.text = unit_data.unit_name
 
-	# Counter badge — shows current countdown value
+	# Counter badge — shows current countdown; tooltip reveals max
 	ctr_label.text = str(unit_data.current_counter)
+	ctr_badge.tooltip_text = "%d / %d" % [unit_data.current_counter, unit_data.max_counter]
 
-	# HP badge — turns red when critically low (≤ 25%)
+	# HP badge — turns red when critically low (≤ 25%); tooltip reveals max
 	hp_label.text = str(unit_data.current_hp)
+	hp_badge.tooltip_text = "%d / %d" % [unit_data.current_hp, unit_data.max_hp]
 	if unit_data.current_hp <= unit_data.max_hp / 4:
 		_style_badge(hp_badge, Color(0.78, 0.18, 0.18))
 	else:
