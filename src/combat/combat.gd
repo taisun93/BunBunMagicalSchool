@@ -24,6 +24,7 @@ var _card_displays: Array = []
 @onready var log_label: Label           = $MainLayout/ContentArea/LogPanel/LogLabel
 @onready var win_screen: Control        = $WinScreen
 @onready var lose_screen: Control       = $LoseScreen
+@onready var _overlay: Control          = $CombatOverlay
 
 func _ready() -> void:
 	manager = CombatManager.new()
@@ -152,7 +153,7 @@ func _rebuild_hand() -> void:
 		d.set_affordable(manager.mana >= card.mana_cost)
 		d.set_playable(is_action_phase)
 		d.card_clicked.connect(_on_card_clicked.bind(card))
-		d.drag_started.connect(_on_card_drag_started.bind(card))
+		d.drag_started.connect(_on_card_drag_started)
 		_card_displays.append(d)
 
 func _on_card_clicked(card: CardData) -> void:
@@ -169,11 +170,12 @@ func _on_card_clicked(card: CardData) -> void:
 			if d.card_data == card:
 				d.set_highlighted(true)
 		_highlight_valid_targets(card)
+		_overlay.start_arc_target(_card_display_center(card))
 
 func _on_card_drag_started(card: CardData) -> void:
-	# Immediately show target highlights when drag begins
 	_clear_target_highlights()
 	_highlight_valid_targets(card)
+	_overlay.start_arc_drag(_card_display_center(card))
 
 func _update_hand_playability() -> void:
 	var is_action = manager.phase in [
@@ -237,7 +239,15 @@ func _on_mana_changed(current: int, threshold: int) -> void:
 	for d in _card_displays:
 		d.set_affordable(current >= d.card_data.mana_cost)
 
+func _card_display_center(card: CardData) -> Vector2:
+	for d in _card_displays:
+		if d.card_data == card:
+			return d.global_position + d.size * 0.5
+	return get_viewport().get_visible_rect().size * 0.5
+
 func _on_phase_changed(phase_name: String) -> void:
+	if phase_name != "targeting":
+		_overlay.stop_arc()
 	var is_action = phase_name in ["player_can_act", "targeting"]
 	for d in _card_displays:
 		d.set_playable(is_action)

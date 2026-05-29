@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/combat/combat.gd" id="1"]
+[ext_resource type="Script" path="res://src/combat/ui/combat_overlay.gd" id="2"]
 
 [node name="Combat" type="Control"]
 layout_mode = 3
@@ -143,6 +144,14 @@ text = "HAND"
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 8
+
+[node name="CombatOverlay" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("2")
 
 [node name="WinScreen" type="ColorRect" parent="."]
 layout_mode = 1

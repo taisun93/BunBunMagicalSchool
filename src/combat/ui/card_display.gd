@@ -58,34 +58,13 @@ func set_playable(on: bool) -> void:
 func _get_drag_data(at_position: Vector2) -> Variant:
 	if not _playable or not _affordable or card_data == null:
 		return null
-	set_drag_preview(_make_drag_arrow())
+	# Invisible 1×1 stub — suppresses Godot's default ghost preview.
+	# The CombatOverlay draws the arc + custom cursor instead.
+	var stub := Control.new()
+	stub.custom_minimum_size = Vector2(1, 1)
+	set_drag_preview(stub)
 	drag_started.emit(card_data)
 	return card_data
-
-## Targeting arrow that follows the cursor during drag.
-## A bright downward-pointing triangle inside a small dark ring — reads as
-## "aim this at a unit" without any text cluttering the view.
-func _make_drag_arrow() -> Control:
-	# Dark circle with a centered downward arrow — reads as "aim at a unit".
-	var ring := PanelContainer.new()
-	ring.custom_minimum_size = Vector2(36, 36)
-	var ring_sb := StyleBoxFlat.new()
-	ring_sb.bg_color = Color(0.08, 0.08, 0.12, 0.85)
-	ring_sb.border_color = Color(1.0, 0.88, 0.28, 0.9)
-	ring_sb.set_border_width_all(2)
-	ring_sb.set_corner_radius_all(18)
-	ring.add_theme_stylebox_override("panel", ring_sb)
-
-	var arrow := Label.new()
-	arrow.text = "▼"
-	arrow.add_theme_font_size_override("font_size", 22)
-	arrow.add_theme_color_override("font_color", Color(1.0, 0.88, 0.28, 1.0))
-	arrow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	ring.add_child(arrow)
-
-	return ring
 
 # ── Click (keeps working alongside drag) ─────────────────────────────────────
 
