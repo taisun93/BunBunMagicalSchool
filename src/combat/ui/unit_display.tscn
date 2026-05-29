@@ -12,51 +12,97 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 3
-offset_top = 3
-offset_right = -3
-offset_bottom = -3
-theme_override_constants/separation = 2
+offset_left = 2
+offset_top = 2
+offset_right = -2
+offset_bottom = -2
+theme_override_constants/separation = 0
 
 [node name="Portrait" type="ColorRect" parent="VBox"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 28)
 size_flags_horizontal = 3
+size_flags_vertical = 3
 color = Color(0.5, 0.5, 0.5, 1)
 
-[node name="NameLabel" type="Label" parent="VBox"]
+[node name="NameBanner" type="PanelContainer" parent="VBox"]
 layout_mode = 2
+
+[node name="NameLabel" type="Label" parent="VBox/NameBanner"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(1.0, 0.95, 0.85, 1)
 text = "Unit"
 horizontal_alignment = 1
 clip_contents = true
 
-[node name="HPLabel" type="Label" parent="VBox"]
+[node name="EffectLabel" type="Label" parent="VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 9
-theme_override_colors/font_color = Color(0.4, 0.95, 0.4, 1)
-text = "HP 20/20"
-
-[node name="CtrLabel" type="Label" parent="VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 9
-theme_override_colors/font_color = Color(1.0, 0.85, 0.3, 1)
-text = "⏱3"
-
-[node name="IntentLabel" type="Label" parent="VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 9
-theme_override_colors/font_color = Color(1.0, 0.5, 0.5, 1)
-text = "ATK 4"
-visible = false
-autowrap_mode = 2
-
-[node name="StatusLabel" type="Label" parent="VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 9
-theme_override_colors/font_color = Color(0.5, 0.8, 1.0, 1)
+custom_minimum_size = Vector2(0, 14)
+theme_override_font_sizes/font_size = 8
+theme_override_colors/font_color = Color(0.8, 0.75, 0.65, 1)
 text = ""
-visible = false
+horizontal_alignment = 1
+clip_contents = true
+
+[node name="BottomRow" type="HBoxContainer" parent="VBox"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="AtkBadge" type="PanelContainer" parent="VBox/BottomRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(30, 30)
+
+[node name="AtkLabel" type="Label" parent="VBox/BottomRow/AtkBadge"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "4"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BottomSpacer1" type="Control" parent="VBox/BottomRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CtrBadge" type="PanelContainer" parent="VBox/BottomRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(30, 30)
+
+[node name="CtrLabel" type="Label" parent="VBox/BottomRow/CtrBadge"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "3"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BottomSpacer2" type="Control" parent="VBox/BottomRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="HPBadge" type="PanelContainer" parent="VBox/BottomRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(30, 30)
+
+[node name="HPLabel" type="Label" parent="VBox/BottomRow/HPBadge"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "20"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [connection signal="mouse_entered" from="." to="." method="_on_mouse_entered"]
-[connection signal="mouse_exited" from="." to="." method="_on_mouse_exited"]
+[connection signal="mouse_exited" from="." to="." method="_on_mouse_exited_handler"]
