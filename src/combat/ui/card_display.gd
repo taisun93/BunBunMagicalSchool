@@ -9,6 +9,7 @@ var card_data: CardData = null
 var _highlighted: bool = false
 var _playable: bool = true   # false during non-action phases
 var _affordable: bool = true # false when mana < cost
+var _hover_tween: Tween = null
 
 const OWNER_COLORS: Dictionary = {
 	"bunny_a": Color(0.85, 0.55, 0.55),
@@ -22,6 +23,10 @@ const OWNER_COLORS: Dictionary = {
 @onready var consumable_label: Label      = $VBox/TopRow/ConsumableLabel
 @onready var tags_label: Label            = $VBox/TagsLabel
 @onready var desc_label: Label            = $VBox/DescLabel
+
+func _ready() -> void:
+	mouse_entered.connect(_on_mouse_entered)
+	mouse_exited.connect(_on_mouse_exited)
 
 func setup(data: CardData) -> void:
 	card_data = data
@@ -45,37 +50,69 @@ func set_affordable(can_afford: bool) -> void:
 func set_playable(on: bool) -> void:
 	_playable = on
 	modulate = Color.WHITE if on else Color(0.6, 0.6, 0.6)
+	if not on:
+		_cancel_lift()   # snap back if phase changes while card is hovered
 
 # ── Drag ──────────────────────────────────────────────────────────────────────
 
 func _get_drag_data(at_position: Vector2) -> Variant:
 	if not _playable or not _affordable or card_data == null:
 		return null
-
-	# Build a lightweight drag preview
-	var preview := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.15, 0.15, 0.22)
-	sb.border_color = Color(1.0, 1.0, 0.3)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(4)
-	preview.add_theme_stylebox_override("panel", sb)
-	var lbl := Label.new()
-	lbl.text = "  %s  ◆%d  " % [card_data.card_name, card_data.mana_cost]
-	lbl.add_theme_font_size_override("font_size", 13)
-	lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6))
-	preview.add_child(lbl)
-	preview.modulate = Color(1, 1, 1, 0.9)
-	set_drag_preview(preview)
-
+	set_drag_preview(_make_drag_arrow())
 	drag_started.emit(card_data)
 	return card_data
+
+## Targeting arrow that follows the cursor during drag.
+## A bright downward-pointing triangle inside a small dark ring — reads as
+## "aim this at a unit" without any text cluttering the view.
+func _make_drag_arrow() -> Control:
+	# Dark circle with a centered downward arrow — reads as "aim at a unit".
+	var ring := PanelContainer.new()
+	ring.custom_minimum_size = Vector2(36, 36)
+	var ring_sb := StyleBoxFlat.new()
+	ring_sb.bg_color = Color(0.08, 0.08, 0.12, 0.85)
+	ring_sb.border_color = Color(1.0, 0.88, 0.28, 0.9)
+	ring_sb.set_border_width_all(2)
+	ring_sb.set_corner_radius_all(18)
+	ring.add_theme_stylebox_override("panel", ring_sb)
+
+	var arrow := Label.new()
+	arrow.text = "▼"
+	arrow.add_theme_font_size_override("font_size", 22)
+	arrow.add_theme_color_override("font_color", Color(1.0, 0.88, 0.28, 1.0))
+	arrow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ring.add_child(arrow)
+
+	return ring
 
 # ── Click (keeps working alongside drag) ─────────────────────────────────────
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		card_clicked.emit(card_data)
+
+# ── Hover lift ───────────────────────────────────────────────────────────────
+
+func _on_mouse_entered() -> void:
+	if not _playable:
+		return
+	if _hover_tween:
+		_hover_tween.kill()
+	pivot_offset = Vector2(size.x * 0.5, size.y)   # scale upward from bottom edge
+	_hover_tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	_hover_tween.tween_property(self, "scale", Vector2(1.08, 1.08), 0.13)
+
+func _on_mouse_exited() -> void:
+	_cancel_lift()
+
+func _cancel_lift() -> void:
+	if _hover_tween:
+		_hover_tween.kill()
+	pivot_offset = Vector2(size.x * 0.5, size.y)
+	_hover_tween = create_tween().set_ease(Tween.EASE_OUT)
+	_hover_tween.tween_property(self, "scale", Vector2(1.0, 1.0), 0.10)
 
 # ── Style ─────────────────────────────────────────────────────────────────────
 
