@@ -143,22 +143,119 @@ static func get_all_decks() -> Dictionary:
 		"bunny_c": bunny_c_deck(),
 	}
 
+# ── Starter deck — used in "starter" mode (same 5 cards for every bunny) ─────
+# Tonic (Potions, consumable) · Ward (Charms) · Swap (Transfiguration)
+# Sting (Hexes) · Research (Herbology stub) · all cost 1 mana
+static func starter_deck(owner_id: String) -> Array:
+	var E = CardData.EffectType
+	var T = CardData.TargetType
+	return [
+		CardData.new(owner_id + "_tonic",    "Tonic",
+			"Heal a target for 5. Consumable.",
+			["potions"], 1, true,  owner_id, T.SINGLE_ALLY,
+			[{type=E.HEAL, value=5}]),
+
+		CardData.new(owner_id + "_ward",     "Ward",
+			"Apply 3 shield to a target.",
+			["charms"], 1, false, owner_id, T.SINGLE_ALLY,
+			[{type=E.SHIELD, value=3}]),
+
+		CardData.new(owner_id + "_swap",     "Swap",
+			"Select two allies to switch positions.",
+			["transfiguration"], 1, false, owner_id, T.SINGLE_ALLY,
+			[{type=E.SWAP, value=0}]),
+
+		CardData.new(owner_id + "_sting",    "Sting",
+			"Deal 3 damage to an enemy.",
+			["hexes"], 1, false, owner_id, T.SINGLE_ENEMY,
+			[{type=E.DAMAGE, value=3}]),
+
+		CardData.new(owner_id + "_research", "Research",
+			"Add data to the codex.",
+			["herbology"], 1, false, owner_id, T.SELF,
+			[{type=E.RESEARCH, value=0}]),
+	]
+
+# ── AoE decks — used in "aoe" test mode ──────────────────────────────────────
+# Bunny A: mixed (Slash + Pierce + Strike + Block)
+static func aoe_deck(owner_id: String) -> Array:
+	var E = CardData.EffectType
+	var T = CardData.TargetType
+	return [
+		CardData.new(owner_id + "_slash1",  "Slash",
+			"Deal 6 damage to a row of enemies.",
+			[], 3, false, owner_id, T.ROW_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_slash2",  "Slash",
+			"Deal 6 damage to a row of enemies.",
+			[], 3, false, owner_id, T.ROW_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_pierce1", "Pierce",
+			"Deal 6 damage to a column of enemies.",
+			[], 3, false, owner_id, T.COL_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_pierce2", "Pierce",
+			"Deal 6 damage to a column of enemies.",
+			[], 3, false, owner_id, T.COL_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_strike",  "Strike",
+			"Deal 8 damage.",
+			[], 2, false, owner_id, T.SINGLE_ENEMY, [{type=E.DAMAGE, value=8}]),
+		CardData.new(owner_id + "_block",   "Block",
+			"Gain 10 shield.",
+			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=10}]),
+	]
+
+# Bunny B: Slash specialist (row attacks)
+static func slash_deck(owner_id: String) -> Array:
+	var E = CardData.EffectType
+	var T = CardData.TargetType
+	return [
+		CardData.new(owner_id + "_slash1", "Slash", "Deal 6 damage to a row of enemies.",
+			[], 3, false, owner_id, T.ROW_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_slash2", "Slash", "Deal 6 damage to a row of enemies.",
+			[], 3, false, owner_id, T.ROW_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_slash3", "Slash", "Deal 6 damage to a row of enemies.",
+			[], 3, false, owner_id, T.ROW_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_slash4", "Slash", "Deal 6 damage to a row of enemies.",
+			[], 3, false, owner_id, T.ROW_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_block1", "Block", "Gain 10 shield.",
+			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=10}]),
+		CardData.new(owner_id + "_block2", "Block", "Gain 10 shield.",
+			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=10}]),
+	]
+
+# Bunny C: Pierce specialist (column attacks)
+static func pierce_deck(owner_id: String) -> Array:
+	var E = CardData.EffectType
+	var T = CardData.TargetType
+	return [
+		CardData.new(owner_id + "_pierce1", "Pierce", "Deal 6 damage to a column of enemies.",
+			[], 3, false, owner_id, T.COL_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_pierce2", "Pierce", "Deal 6 damage to a column of enemies.",
+			[], 3, false, owner_id, T.COL_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_pierce3", "Pierce", "Deal 6 damage to a column of enemies.",
+			[], 3, false, owner_id, T.COL_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_pierce4", "Pierce", "Deal 6 damage to a column of enemies.",
+			[], 3, false, owner_id, T.COL_ENEMY, [{type=E.DAMAGE, value=6}]),
+		CardData.new(owner_id + "_block1", "Block", "Gain 10 shield.",
+			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=10}]),
+		CardData.new(owner_id + "_block2", "Block", "Gain 10 shield.",
+			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=10}]),
+	]
+
 # ── Bare Bones deck — used by all three bunnies in "bare_bones" test mode ─────
 # Three Strikes (5 dmg, SINGLE_ENEMY) + three Blocks (5 shield, SELF), 2 mana each.
 static func bare_bones_deck(owner_id: String) -> Array:
 	var E = CardData.EffectType
 	var T = CardData.TargetType
 	return [
-		CardData.new(owner_id + "_strike1", "Strike", "Deal 5 damage.",
-			[], 2, false, owner_id, T.SINGLE_ENEMY, [{type=E.DAMAGE, value=5}]),
-		CardData.new(owner_id + "_strike2", "Strike", "Deal 5 damage.",
-			[], 2, false, owner_id, T.SINGLE_ENEMY, [{type=E.DAMAGE, value=5}]),
-		CardData.new(owner_id + "_strike3", "Strike", "Deal 5 damage.",
-			[], 2, false, owner_id, T.SINGLE_ENEMY, [{type=E.DAMAGE, value=5}]),
-		CardData.new(owner_id + "_block1", "Block", "Gain 5 shield.",
-			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=5}]),
-		CardData.new(owner_id + "_block2", "Block", "Gain 5 shield.",
-			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=5}]),
-		CardData.new(owner_id + "_block3", "Block", "Gain 5 shield.",
-			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=5}]),
+		CardData.new(owner_id + "_strike1", "Strike", "Deal 8 damage.",
+			[], 2, false, owner_id, T.SINGLE_ENEMY, [{type=E.DAMAGE, value=8}]),
+		CardData.new(owner_id + "_strike2", "Strike", "Deal 8 damage.",
+			[], 2, false, owner_id, T.SINGLE_ENEMY, [{type=E.DAMAGE, value=8}]),
+		CardData.new(owner_id + "_strike3", "Strike", "Deal 8 damage.",
+			[], 2, false, owner_id, T.SINGLE_ENEMY, [{type=E.DAMAGE, value=8}]),
+		CardData.new(owner_id + "_block1", "Block", "Gain 10 shield.",
+			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=10}]),
+		CardData.new(owner_id + "_block2", "Block", "Gain 10 shield.",
+			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=10}]),
+		CardData.new(owner_id + "_block3", "Block", "Gain 10 shield.",
+			[], 2, false, owner_id, T.SELF, [{type=E.SHIELD, value=10}]),
 	]

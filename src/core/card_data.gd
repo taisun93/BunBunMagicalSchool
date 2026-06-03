@@ -19,6 +19,8 @@ enum EffectType {
 	SHIELD,
 	REDUCE_COUNTER,
 	WEAKNESS,
+	SWAP,      # swap grid positions with a target ally (visual move TBD)
+	RESEARCH,  # add entry to codex (stub — codex system TBD)
 }
 
 var id: String = ""
@@ -55,6 +57,13 @@ func copy() -> CardData:
 ## True if this card needs the player to click a target unit
 func needs_targeting() -> bool:
 	return target_type not in [TargetType.SELF, TargetType.ALL_ENEMIES, TargetType.ALL_ALLIES]
+
+## True if any effect is SWAP (two-step targeting: pick source, then destination)
+func is_swap() -> bool:
+	for fx in effects:
+		if fx.type == EffectType.SWAP:
+			return true
+	return false
 
 ## True if the target must be an enemy
 func targets_enemy() -> bool:

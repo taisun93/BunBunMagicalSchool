@@ -17,3 +17,13 @@ func _on_bare_bones_pressed() -> void:
 	# Bare bones: identical units (20HP/ctr3), Strike + Block cards only
 	CombatManager.test_mode = "bare_bones"
 	get_tree().change_scene_to_file("res://src/combat/combat.tscn")
+
+func _on_aoe_pressed() -> void:
+	# AoE test: 9 weak enemies filling all grid slots, Sweep + Pierce deck
+	CombatManager.test_mode = "aoe"
+	get_tree().change_scene_to_file("res://src/combat/combat.tscn")
+
+func _on_starter_pressed() -> void:
+	# Starter: 3 tanky/slow enemies, shared starter deck across all bunnies
+	CombatManager.test_mode = "starter"
+	get_tree().change_scene_to_file("res://src/combat/combat.tscn")

@@ -9,6 +9,7 @@ var card_data: CardData = null
 var _highlighted: bool = false
 var _playable: bool = true   # false during non-action phases
 var _affordable: bool = true # false when mana < cost
+var _view_only: bool = false # true in pile-viewer popup — hover works, click/drag disabled
 var _hover_tween: Tween = null
 
 const OWNER_COLORS: Dictionary = {
@@ -53,11 +54,16 @@ func set_playable(on: bool) -> void:
 	if not on:
 		_cancel_lift()   # snap back if phase changes while card is hovered
 
+func set_view_only(on: bool) -> void:
+	_view_only = on
+
 # ── Drag ──────────────────────────────────────────────────────────────────────
 
 func _get_drag_data(at_position: Vector2) -> Variant:
-	if not _playable or not _affordable or card_data == null:
+	if _view_only or not _playable or not _affordable or card_data == null:
 		return null
+	if card_data.is_swap():
+		return null   # Swap needs two clicks; drag-and-drop not supported
 	# Invisible 1×1 stub — suppresses Godot's default ghost preview.
 	# The CombatOverlay draws the arc + custom cursor instead.
 	var stub := Control.new()
@@ -69,6 +75,8 @@ func _get_drag_data(at_position: Vector2) -> Variant:
 # ── Click (keeps working alongside drag) ─────────────────────────────────────
 
 func _gui_input(event: InputEvent) -> void:
+	if _view_only:
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		card_clicked.emit(card_data)
 

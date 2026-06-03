@@ -7,6 +7,7 @@ var current_hp: int = 20
 var max_counter: int = 3
 var current_counter: int = 3
 var shield: int = 0
+var attack: int = 0         # auto-attack damage when counter expires (0 = no auto-attack)
 var weakness: int = 0       # stacks; consumed on next hit taken
 var is_enemy: bool = false
 var color: Color = Color.WHITE

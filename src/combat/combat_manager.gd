@@ -2,11 +2,13 @@ class_name CombatManager
 extends Node
 
 # ── Constants ─────────────────────────────────────────────────────────────────
-const MANA_THRESHOLD: int = 5
-const TICK_INTERVAL: float = 0.6   # seconds per tick — lower = faster
+const MANA_THRESHOLD: int = 5   # mana needed before player can act
+const MANA_MAX: int      = 10   # mana is capped here
+const TICK_INTERVAL: float = 0.6
 
 ## Set before calling setup() to choose a test mode.
-## "" = normal  |  "quick" = fast ticks, 8HP enemies  |  "bare_bones" = identical units, Strike/Block only
+## "" = normal | "quick" = fast ticks, 8HP enemies | "bare_bones" = identical units, Strike/Block only
+## "aoe" = 9 weak enemies, sweep/pierce decks | "starter" = tanky enemies, shared starter deck
 static var test_mode: String = ""
 
 # ── Signals ───────────────────────────────────────────────────────────────────
@@ -14,6 +16,7 @@ signal mana_changed(current: int, threshold: int)
 signal phase_changed(phase_name: String)
 signal hand_changed()
 signal units_changed()
+signal units_swapped(a: UnitData, b: UnitData)   # fired after a Swap card resolves
 signal combat_ended(player_won: bool)
 signal log_message(text: String)
 
@@ -28,8 +31,18 @@ var bunnies: Array = []     # Array[UnitData]
 var enemies: Array = []     # Array[UnitData]
 var hand: Array = []        # Array[CardData] — current draw
 
-var selected_card: CardData = null   # card awaiting target selection
-var _threshold_crossed: bool = false # prevents re-draw while mana stays >= threshold
+var selected_card: CardData = null
+var swap_first: UnitData = null   # first unit chosen during a two-step Swap
+var _threshold_crossed: bool = false
+
+## Set by combat.gd before setup(). Called (with await) before each attack.
+## Signature: func(attacker: UnitData)
+var on_before_attack: Callable
+
+## Set by combat.gd before setup(). Called (with await) per target to fly a
+## projectile from attacker to target before damage is applied.
+## Signature: func(attacker: UnitData, target: UnitData)
+var on_projectile: Callable
 
 var _tick_timer: Timer
 
@@ -47,6 +60,12 @@ func setup() -> void:
 		"bare_bones":
 			_build_bare_bones()
 			_emit_log("🔨 BARE BONES — identical units, Strike/Block only")
+		"aoe":
+			_build_aoe()
+			_emit_log("💥 AOE TEST — 9 weak enemies, Sweep/Pierce deck")
+		"starter":
+			_build_starter()
+			_emit_log("📚 STARTER — tanky enemies, shared starter deck")
 		"quick":
 			_build_bunnies()
 			_build_enemies()
@@ -54,7 +73,6 @@ func setup() -> void:
 			for e in enemies:
 				e.max_hp = 8
 				e.current_hp = 8
-				# Preserve relative speed differences; floor at 2 so nothing fires every tick
 				e.max_counter = maxi(e.max_counter, 2)
 				e.current_counter = e.max_counter
 			_emit_log("⚡ QUICK MODE — enemies 8HP, fast ticks")
@@ -66,16 +84,15 @@ func setup() -> void:
 	tick_count = 0
 	phase = Phase.TICKING
 	_threshold_crossed = false
+	_draw_hand()   # deal the opening hand (2 cards per bunny = 6 total)
 	_tick_timer.start()
 
 # ── Build units ───────────────────────────────────────────────────────────────
 func _build_bunnies() -> void:
 	var cfgs = [
-		# All three bunnies in column 1 (centre lane), stacked front-to-back.
-		# Row 2 = front (tank), row 1 = mid (damage), row 0 = back (support).
-		{id="bunny_a", name="Bunny A", hp=24, counter=4, color=Color(0.85,0.55,0.55), pos=Vector2i(2,1)},
-		{id="bunny_b", name="Bunny B", hp=18, counter=3, color=Color(0.55,0.55,0.9),  pos=Vector2i(1,1)},
-		{id="bunny_c", name="Bunny C", hp=20, counter=3, color=Color(0.55,0.85,0.55), pos=Vector2i(0,1)},
+		{id="bunny_a", name="Bunny A", hp=24, counter=4, attack=5, color=Color(0.85,0.55,0.55), pos=Vector2i(2,1)},
+		{id="bunny_b", name="Bunny B", hp=18, counter=3, attack=8, color=Color(0.55,0.55,0.9),  pos=Vector2i(1,1)},
+		{id="bunny_c", name="Bunny C", hp=20, counter=3, attack=3, color=Color(0.55,0.85,0.55), pos=Vector2i(0,1)},
 	]
 	var decks = CardDefinitions.get_all_decks()
 	for cfg in cfgs:
@@ -83,6 +100,7 @@ func _build_bunnies() -> void:
 		u.id = cfg.id;  u.unit_name = cfg.name
 		u.max_hp = cfg.hp;  u.current_hp = cfg.hp
 		u.max_counter = cfg.counter;  u.current_counter = cfg.counter
+		u.attack = cfg.attack
 		u.color = cfg.color;  u.grid_pos = cfg.pos
 		u.owner_id = cfg.id;  u.is_enemy = false
 		for card in decks[cfg.id]:
@@ -101,7 +119,6 @@ func _build_enemies() -> void:
 		enemies.append(u)
 
 func _build_bare_bones() -> void:
-	# Three identical bunnies in column 1, front-to-back. Each gets Strike × 3 + Block × 3.
 	var bunny_cfgs = [
 		{id="bunny_a", name="Bunny A", color=Color(0.85, 0.55, 0.55), pos=Vector2i(2, 1)},
 		{id="bunny_b", name="Bunny B", color=Color(0.55, 0.55, 0.9),  pos=Vector2i(1, 1)},
@@ -110,8 +127,9 @@ func _build_bare_bones() -> void:
 	for cfg in bunny_cfgs:
 		var u = UnitData.new()
 		u.id = cfg.id;  u.unit_name = cfg.name
-		u.max_hp = 20;  u.current_hp = 20
-		u.max_counter = 3;  u.current_counter = 3
+		u.max_hp = 30;  u.current_hp = 30
+		u.max_counter = 2;  u.current_counter = 2
+		u.attack = 6
 		u.color = cfg.color;  u.grid_pos = cfg.pos
 		u.owner_id = cfg.id;  u.is_enemy = false
 		for card in CardDefinitions.bare_bones_deck(cfg.id):
@@ -119,7 +137,6 @@ func _build_bare_bones() -> void:
 		u.deck.shuffle()
 		bunnies.append(u)
 
-	# Three identical enemies, one per corner diagonal.
 	var enemy_cfgs = [
 		{id="enemy_1", name="Enemy 1", pos=Vector2i(0, 0)},
 		{id="enemy_2", name="Enemy 2", pos=Vector2i(1, 1)},
@@ -128,56 +145,161 @@ func _build_bare_bones() -> void:
 	for cfg in enemy_cfgs:
 		var u = UnitData.new()
 		u.id = cfg.id;  u.unit_name = cfg.name
-		u.max_hp = 20;  u.current_hp = 20
+		u.max_hp = 24;  u.current_hp = 24
 		u.max_counter = 3;  u.current_counter = 3
 		u.color = Color(0.75, 0.42, 0.42)
 		u.grid_pos = cfg.pos
 		u.is_enemy = true
-		u.intent_list = [{type = "attack", value = 4, label = "ATK 4"}]
+		u.intent_list = [{type = "attack", value = 6, label = "ATK 6"}]
 		enemies.append(u)
 
+func _build_starter() -> void:
+	# Three bunnies — shared starter deck, modest attack, normal HP
+	var bunny_cfgs = [
+		{id="bunny_a", name="Bunny A", color=Color(0.85, 0.55, 0.55), pos=Vector2i(2, 1)},
+		{id="bunny_b", name="Bunny B", color=Color(0.55, 0.55, 0.90), pos=Vector2i(1, 1)},
+		{id="bunny_c", name="Bunny C", color=Color(0.55, 0.85, 0.55), pos=Vector2i(0, 1)},
+	]
+	for cfg in bunny_cfgs:
+		var u = UnitData.new()
+		u.id = cfg.id;  u.unit_name = cfg.name
+		u.max_hp = 22;  u.current_hp = 22
+		u.max_counter = 4;  u.current_counter = 4
+		u.attack = 2
+		u.color = cfg.color;  u.grid_pos = cfg.pos
+		u.owner_id = cfg.id;  u.is_enemy = false
+		for card in CardDefinitions.starter_deck(cfg.id):
+			u.deck.append(card)
+		u.deck.shuffle()
+		bunnies.append(u)
+
+	# Three tanky, slow, weak-hitting enemies — spread diagonally
+	var enemy_cfgs = [
+		{id="iron_brute",   name="Iron Brute",   hp=38, counter=5, atk=2,
+			color=Color(0.52, 0.45, 0.35), pos=Vector2i(0, 0)},
+		{id="stone_golem",  name="Stone Golem",  hp=45, counter=6, atk=1,
+			color=Color(0.55, 0.55, 0.60), pos=Vector2i(1, 1)},
+		{id="moss_troll",   name="Moss Troll",   hp=32, counter=4, atk=3,
+			color=Color(0.35, 0.52, 0.32), pos=Vector2i(2, 2)},
+	]
+	for e in enemy_cfgs:
+		var u = UnitData.new()
+		u.id = e.id;  u.unit_name = e.name
+		u.max_hp = e.hp;  u.current_hp = e.hp
+		u.max_counter = e.counter;  u.current_counter = e.counter
+		u.color = e.color;  u.grid_pos = e.pos
+		u.is_enemy = true
+		u.intent_list = [{type = "attack", value = e.atk, label = "ATK %d" % e.atk}]
+		enemies.append(u)
+
+func _build_aoe() -> void:
+	# Bunnies with Sweep + Pierce deck
+	var bunny_cfgs = [
+		{id="bunny_a", name="Bunny A", color=Color(0.85, 0.55, 0.55), pos=Vector2i(2, 1)},
+		{id="bunny_b", name="Bunny B", color=Color(0.55, 0.55, 0.9),  pos=Vector2i(1, 1)},
+		{id="bunny_c", name="Bunny C", color=Color(0.55, 0.85, 0.55), pos=Vector2i(0, 1)},
+	]
+	var aoe_decks := {
+		"bunny_a": CardDefinitions.aoe_deck("bunny_a"),
+		"bunny_b": CardDefinitions.slash_deck("bunny_b"),
+		"bunny_c": CardDefinitions.pierce_deck("bunny_c"),
+	}
+	for cfg in bunny_cfgs:
+		var u = UnitData.new()
+		u.id = cfg.id;  u.unit_name = cfg.name
+		u.max_hp = 30;  u.current_hp = 30
+		u.max_counter = 2;  u.current_counter = 2
+		u.attack = 4
+		u.color = cfg.color;  u.grid_pos = cfg.pos
+		u.owner_id = cfg.id;  u.is_enemy = false
+		for card in aoe_decks[cfg.id]:
+			u.deck.append(card)
+		u.deck.shuffle()
+		bunnies.append(u)
+
+	# 9 weak enemies filling every grid slot
+	for row in range(3):
+		for col in range(3):
+			var u = UnitData.new()
+			u.id = "mook_%d_%d" % [row, col]
+			u.unit_name = "Mook"
+			u.max_hp = 8;  u.current_hp = 8
+			u.max_counter = 3;  u.current_counter = 3
+			u.color = Color(0.68, 0.36, 0.36)
+			u.grid_pos = Vector2i(row, col)
+			u.is_enemy = true
+			u.intent_list = [{type = "attack", value = 2, label = "ATK 2"}]
+			enemies.append(u)
+
 # ── Tick loop ─────────────────────────────────────────────────────────────────
+
 func _on_tick() -> void:
 	if phase != Phase.TICKING:
-		return   # timer runs always; we only process ticks in TICKING state
+		return
+	_tick_timer.stop()          # halt timer during async tick so it can't re-fire mid-animation
+	await _do_tick_core()
+	if phase == Phase.TICKING:  # restart only if still ticking (not game over / player acting)
+		_tick_timer.start()
 
+## Core tick logic — async so attack animations can be awaited.
+func _do_tick_core() -> void:
 	tick_count += 1
 
-	# Decrement all counters, collect units that hit 0
+	# Decrement all counters, collect units whose counter hit 0
 	var acting: Array = []
 	for u in bunnies + enemies:
 		if u.is_dead():
 			continue
 		u.current_counter -= 1
 		if u.current_counter <= 0:
+			u.current_counter = 0   # explicit clamp so UI always shows 0
 			acting.append(u)
 
-	# Resolve: enemies auto-act; all units reset counter
+	# Show counters at 0 so the player sees the flash before the attack lands
+	if not acting.is_empty():
+		units_changed.emit()
+		await get_tree().create_timer(0.22).timeout
+
+	# Resolve acting units — each awaited so jiggle → projectile → damage → next unit
 	for u in acting:
 		if u.is_dead():
 			continue
 		if u.is_enemy:
-			_resolve_enemy_action(u)
+			if on_before_attack.is_valid():
+				await on_before_attack.call(u)
+			await _resolve_enemy_action(u)
+		else:
+			if u.attack > 0:
+				if on_before_attack.is_valid():
+					await on_before_attack.call(u)
+				await _resolve_bunny_auto_attack(u)
 		u.current_counter = u.max_counter
 		if u.is_enemy:
 			u.advance_intent()
 
-	units_changed.emit()
+	units_changed.emit()   # final cleanup pass
 
 	if _check_game_over():
 		return
 
-	# Increment mana; detect threshold crossing
-	var was_below: bool = mana < MANA_THRESHOLD
-	mana += 1
+	# Advance mana, capped at MANA_MAX
+	mana = mini(mana + 1, MANA_MAX)
 	mana_changed.emit(mana, MANA_THRESHOLD)
 
-	if was_below and mana >= MANA_THRESHOLD:
+	# Draw 1 card per alive bunny every 4 ticks (hand accumulates; never discarded on pass)
+	if tick_count % 4 == 0:
+		for b in bunnies:
+			if not b.is_dead():
+				hand.append_array(b.draw_cards(1))
+		hand_changed.emit()
+
+	# Give the player control whenever mana reaches/exceeds the threshold.
+	# _threshold_crossed is reset when the player passes.
+	if not _threshold_crossed and mana >= MANA_THRESHOLD:
 		_threshold_crossed = true
-		_draw_hand()
 		phase = Phase.PLAYER_CAN_ACT
 		phase_changed.emit("player_can_act")
-		_emit_log("Mana ready! Play a card or skip. (%d cards in hand)" % hand.size())
+		_emit_log("Mana ready! Play cards or pass. (%d cards in hand)" % hand.size())
 
 # ── Enemy actions ─────────────────────────────────────────────────────────────
 func _resolve_enemy_action(enemy: UnitData) -> void:
@@ -192,73 +314,78 @@ func _resolve_enemy_action(enemy: UnitData) -> void:
 			var t := _get_attack_target(enemy)
 			if t == null:
 				return
+			if on_projectile.is_valid():
+				await on_projectile.call(enemy, t)
 			var dmg := _deal_damage_to(enemy, t, intent.value)
 			if intent.has("weakness"):
 				t.weakness += intent.get("weakness", 0)
 				_emit_log("%s hits %s for %d + weakness!" % [enemy.unit_name, t.unit_name, dmg])
 			else:
 				_emit_log("%s → %s for %d." % [enemy.unit_name, t.unit_name, dmg])
+			units_changed.emit()
 
 		"attack_row":
 			var row: int = intent.get("row", 0)
 			var targets = bunnies.filter(func(b): return not b.is_dead() and b.grid_pos.x == row)
 			for t in targets:
+				if on_projectile.is_valid():
+					await on_projectile.call(enemy, t)
 				_deal_damage_to(enemy, t, intent.value)
+				units_changed.emit()
 			_emit_log("%s Row Slam! Row %d hit for %d." % [enemy.unit_name, row, intent.value])
 
 		"attack_col":
 			var col: int = intent.get("col", 0)
 			var targets = bunnies.filter(func(b): return not b.is_dead() and b.grid_pos.y == col)
 			for t in targets:
+				if on_projectile.is_valid():
+					await on_projectile.call(enemy, t)
 				_deal_damage_to(enemy, t, intent.value)
+				units_changed.emit()
 			_emit_log("%s Column Crush! Col %d hit for %d." % [enemy.unit_name, col, intent.value])
 
 		"attack_all":
 			for b in bunnies:
 				if not b.is_dead():
+					if on_projectile.is_valid():
+						await on_projectile.call(enemy, b)
 					_deal_damage_to(enemy, b, intent.value)
+					units_changed.emit()
 			_emit_log("%s hits everyone for %d!" % [enemy.unit_name, intent.value])
 
-## Targeting logic: hit what's in the same column, front-to-back (row 2→0).
-## If the column is empty, fall through to the next lane.
-## Mid lane (col 1) picks a side randomly when empty.
+## Targeting: hit a bunny in the same row first, fall back to adjacent rows.
 func _get_attack_target(enemy: UnitData) -> UnitData:
-	var col := enemy.grid_pos.y
+	return _pick_from_rows(bunnies, enemy.grid_pos.x)
 
-	# Try own column first
-	var t := _frontmost_in_col(col)
-	if t:
-		return t
-
-	# Own column empty — determine fallback order
-	var fallback: Array
-	match col:
-		0:   fallback = [1, 2]        # left → centre → right
-		2:   fallback = [1, 0]        # right → centre → left
-		_:                             # mid: random side first
-			if randf() < 0.5:
-				fallback = [0, 2]
-			else:
-				fallback = [2, 0]
-
-	for alt in fallback:
-		t = _frontmost_in_col(alt)
-		if t:
-			return t
-
-	return null  # board fully empty
-
-## Returns the frontmost (highest row index) living bunny in `col`, or null.
-func _frontmost_in_col(col: int) -> UnitData:
-	# Row 2 = front, row 1 = mid, row 0 = back
-	for row in [2, 1, 0]:
-		for b in bunnies:
-			if not b.is_dead() and b.grid_pos == Vector2i(row, col):
-				return b
+func _pick_from_rows(pool: Array, preferred_row: int) -> UnitData:
+	var order: Array
+	match preferred_row:
+		0:   order = [0, 1, 2]
+		2:   order = [2, 1, 0]
+		_:   order = [1, 0, 2]
+	for r in order:
+		var candidates = pool.filter(func(u): return not u.is_dead() and u.grid_pos.x == r)
+		if not candidates.is_empty():
+			return candidates[randi() % candidates.size()]
 	return null
 
 func _deal_damage_to(_source: UnitData, target: UnitData, amount: int) -> int:
 	return target.take_damage(amount)
+
+# ── Bunny auto-attacks ────────────────────────────────────────────────────────
+func _resolve_bunny_auto_attack(bunny: UnitData) -> void:
+	var t := _get_bunny_auto_target(bunny)
+	if t == null:
+		return
+	if on_projectile.is_valid():
+		await on_projectile.call(bunny, t)
+	var dmg := _deal_damage_to(bunny, t, bunny.attack)
+	_emit_log("%s → %s for %d!" % [bunny.unit_name, t.unit_name, dmg])
+	units_changed.emit()
+
+func _get_bunny_auto_target(bunny: UnitData) -> UnitData:
+	# Same row first, then adjacent rows
+	return _pick_from_rows(enemies, bunny.grid_pos.x)
 
 # ── Card play ─────────────────────────────────────────────────────────────────
 func try_play_card(card: CardData) -> void:
@@ -273,7 +400,6 @@ func try_play_card(card: CardData) -> void:
 		phase = Phase.TARGETING
 		phase_changed.emit("targeting")
 	else:
-		# Auto-resolve (SELF, ALL_ENEMIES, ALL_ALLIES)
 		var auto_target: UnitData = null
 		match card.target_type:
 			CardData.TargetType.SELF:
@@ -289,18 +415,31 @@ func confirm_target(target: UnitData) -> void:
 	if phase != Phase.TARGETING or selected_card == null:
 		return
 	var card = selected_card
+
+	# Swap is a two-step selection: first click stores source, second click executes.
+	if card.is_swap():
+		if swap_first == null:
+			swap_first = target
+			phase_changed.emit("targeting_swap_second")
+		else:
+			var first := swap_first
+			swap_first    = null
+			selected_card = null
+			_execute_swap(card, first, target)
+		return
+
 	selected_card = null
 	_execute_card(card, target)
 
 ## Direct play from drag-and-drop — bypasses the TARGETING phase entirely.
-## `target` is the primary target (for ALL_* cards any live unit on the right side works).
 func play_card_with_target(card: CardData, target: UnitData) -> void:
+	if card.is_swap():
+		return   # Swap requires two-step click selection; drag-and-drop not supported
 	if phase != Phase.PLAYER_CAN_ACT and phase != Phase.TARGETING:
 		return
 	if mana < card.mana_cost:
 		_emit_log("Not enough mana! (%d/%d)" % [mana, card.mana_cost])
 		return
-	# Clear any pending click-targeting state
 	if phase == Phase.TARGETING:
 		selected_card = null
 	_execute_card(card, target)
@@ -309,21 +448,22 @@ func cancel_targeting() -> void:
 	if phase != Phase.TARGETING:
 		return
 	selected_card = null
+	swap_first    = null
 	phase = Phase.PLAYER_CAN_ACT
 	phase_changed.emit("player_can_act")
 
+## Pass: player is done with their turn. Return hand to decks and resume ticking.
+## _threshold_crossed is cleared so the next tick at/above threshold gives control again.
 func skip_action() -> void:
 	if phase != Phase.PLAYER_CAN_ACT:
 		return
-	_return_hand_to_decks()
-	# Soft-reset mana so next threshold crossing draws a fresh hand
-	mana = MANA_THRESHOLD - 1
+	_emit_log("Passing turn.")
+	# Hand is persistent — cards are NOT returned to the deck on pass.
+	# _on_phase_changed("ticking") will grey out the display; no rebuild needed.
 	_threshold_crossed = false
 	phase = Phase.TICKING
-	mana_changed.emit(mana, MANA_THRESHOLD)
 	phase_changed.emit("ticking")
-	hand_changed.emit()
-	_emit_log("Skipped.")
+	_tick_timer.start()
 
 # ── Card execution ────────────────────────────────────────────────────────────
 func _execute_card(card: CardData, primary_target: UnitData) -> void:
@@ -333,8 +473,8 @@ func _execute_card(card: CardData, primary_target: UnitData) -> void:
 	for t in targets:
 		_apply_effects(card, t, owner)
 
-	# Spend mana, remove card from hand, owner discards it
 	mana -= card.mana_cost
+	mana_changed.emit(mana, MANA_THRESHOLD)   # update the bar immediately on spend
 	hand.erase(card)
 	if owner:
 		owner.discard_card(card)
@@ -345,17 +485,34 @@ func _execute_card(card: CardData, primary_target: UnitData) -> void:
 	if _check_game_over():
 		return
 
-	# If mana dropped below threshold, return remaining hand and resume ticking
-	if mana < MANA_THRESHOLD:
-		_return_hand_to_decks()
-		_threshold_crossed = false
-		phase = Phase.TICKING
-		phase_changed.emit("ticking")
-	else:
-		# Still at/above threshold — player can continue acting with same hand
-		phase = Phase.PLAYER_CAN_ACT
-		phase_changed.emit("player_can_act")
+	# Player keeps control until they explicitly press Pass.
+	phase = Phase.PLAYER_CAN_ACT
+	phase_changed.emit("player_can_act")
 
+	hand_changed.emit()
+
+## Swap grid positions of two allied units, then resolve mana/discard like any card play.
+func _execute_swap(card: CardData, first: UnitData, second: UnitData) -> void:
+	var tmp := first.grid_pos
+	first.grid_pos  = second.grid_pos
+	second.grid_pos = tmp
+
+	mana -= card.mana_cost
+	mana_changed.emit(mana, MANA_THRESHOLD)
+	hand.erase(card)
+	var owner := _get_bunny(card.owner_id)
+	if owner:
+		owner.discard_card(card)
+
+	_emit_log("Played [%s]: %s ↔ %s swapped." % [card.card_name, first.unit_name, second.unit_name])
+
+	units_swapped.emit(first, second)
+	units_changed.emit()
+	if _check_game_over():
+		return
+
+	phase = Phase.PLAYER_CAN_ACT
+	phase_changed.emit("player_can_act")
 	hand_changed.emit()
 
 func _resolve_targets(card: CardData, primary: UnitData) -> Array:
@@ -398,6 +555,11 @@ func _apply_effects(card: CardData, target: UnitData, owner: UnitData) -> void:
 			CardData.EffectType.WEAKNESS:
 				target.weakness += fx.value
 				_emit_log("  %s applies %d weakness to %s" % [card.card_name, fx.value, target.unit_name])
+			CardData.EffectType.SWAP:
+				# TODO: reparent unit display nodes once grid-position tracking is in place
+				_emit_log("  %s: position swap (visual move not yet implemented)" % card.card_name)
+			CardData.EffectType.RESEARCH:
+				_emit_log("  %s: entry added to codex. 📖" % card.card_name)
 
 # ── Hand management ───────────────────────────────────────────────────────────
 func _draw_hand() -> void:

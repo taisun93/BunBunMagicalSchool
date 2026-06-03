@@ -1,27 +1,10 @@
 ## Full-screen overlay drawn on top of all combat UI.
-## Responsibilities:
-##   • Custom cartoony cursor (replaces OS cursor while scene is active)
-##   • Bezier arc from a card origin to the cursor during drag / targeting
+## Draws a Bezier arc from a card origin to the cursor during drag / targeting.
 extends Control
 
 var arc_active: bool = false
 var arc_from: Vector2 = Vector2.ZERO
 var _arc_from_drag: bool = false   # true = drag arc; false = targeting arc
-
-# ── Cursor polygon ────────────────────────────────────────────────────────────
-# Classic arrow pointing upper-left, tip at origin. Chunky proportions.
-# Going clockwise: tip → left-side down → notch → tail → inner → right-shoulder
-const _CUR_PTS: Array = [
-	Vector2(0,  0),
-	Vector2(0,  26),
-	Vector2(8,  19),
-	Vector2(12, 30),
-	Vector2(15, 27),
-	Vector2(10, 16),
-	Vector2(19, 16),
-]
-const _CUR_FILL    := Color(1.00, 0.96, 0.78, 1.00)
-const _CUR_OUTLINE := Color(0.07, 0.04, 0.13, 1.00)
 
 # ── Arc colours ───────────────────────────────────────────────────────────────
 const _ARC_INNER   := Color(1.00, 0.84, 0.28, 0.92)
@@ -32,10 +15,6 @@ const _ARC_OUTER   := Color(0.07, 0.04, 0.13, 0.86)
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
-
-func _exit_tree() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 # ── Arc control ───────────────────────────────────────────────────────────────
 
@@ -72,16 +51,6 @@ func _draw() -> void:
 	var mp := get_viewport().get_mouse_position()
 	if arc_active:
 		_draw_arc(arc_from, mp)
-	_draw_cursor(mp)
-
-func _draw_cursor(pos: Vector2) -> void:
-	var pts := PackedVector2Array()
-	for p in _CUR_PTS:
-		pts.append(pos + p)
-	# Outline first, fill on top
-	var closed := pts + PackedVector2Array([pts[0]])
-	draw_polyline(closed, _CUR_OUTLINE, 3.5, true)
-	draw_colored_polygon(pts, _CUR_FILL)
 
 func _draw_arc(from: Vector2, to: Vector2) -> void:
 	if from.distance_to(to) < 4.0:

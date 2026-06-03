@@ -1,0 +1,72 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/combat/ui/pile_popup.gd" id="1"]
+
+[node name="PilePopup" type="Control"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 0
+script = ExtResource("1")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.65)
+mouse_filter = 0
+
+[node name="PopupPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -370
+offset_top = -268
+offset_right = 370
+offset_bottom = 268
+
+[node name="VBox" type="VBoxContainer" parent="PopupPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleRow" type="HBoxContainer" parent="PopupPanel/VBox"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="PopupPanel/VBox/TitleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.9, 0.9, 1.0, 1)
+text = "DECK"
+
+[node name="CloseBtn" type="Button" parent="PopupPanel/VBox/TitleRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(34, 34)
+theme_override_font_sizes/font_size = 16
+text = "✕"
+
+[node name="Sep" type="HSeparator" parent="PopupPanel/VBox"]
+layout_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="PopupPanel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="CardFlow" type="HFlowContainer" parent="PopupPanel/VBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="EmptyLabel" type="Label" parent="PopupPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.52, 0.52, 0.58, 1)
+text = "(empty)"
+horizontal_alignment = 1
+vertical_alignment = 1
+visible = false

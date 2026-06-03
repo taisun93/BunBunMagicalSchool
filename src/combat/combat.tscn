@@ -30,33 +30,15 @@ theme_override_constants/separation = 6
 
 [node name="TopBar" type="HBoxContainer" parent="MainLayout"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 40)
 theme_override_constants/separation = 12
-
-[node name="ManaArea" type="HBoxContainer" parent="MainLayout/TopBar"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="ManaLabel" type="Label" parent="MainLayout/TopBar/ManaArea"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 14
-theme_override_colors/font_color = Color(0.55, 0.8, 1.0, 1)
-text = "MANA  □□□□□  0/5"
 
 [node name="PhaseLabel" type="Label" parent="MainLayout/TopBar"]
 layout_mode = 2
-custom_minimum_size = Vector2(150, 0)
-theme_override_font_sizes/font_size = 13
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
 text = "⏳ TICKING"
 horizontal_alignment = 1
-
-[node name="SkipBtn" type="Button" parent="MainLayout/TopBar"]
-layout_mode = 2
-custom_minimum_size = Vector2(80, 0)
-theme_override_font_sizes/font_size = 13
-text = "Skip ⏩"
-visible = false
 
 [node name="ContentArea" type="HBoxContainer" parent="MainLayout"]
 layout_mode = 2
@@ -75,7 +57,7 @@ theme_override_constants/separation = 4
 
 [node name="EnemyHeader" type="Label" parent="MainLayout/ContentArea/BattleArea/EnemySide"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.9, 0.5, 0.5, 1)
 text = "ENEMIES"
 horizontal_alignment = 1
@@ -99,7 +81,7 @@ theme_override_constants/separation = 4
 
 [node name="PlayerHeader" type="Label" parent="MainLayout/ContentArea/BattleArea/PlayerSide"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5, 0.9, 0.5, 1)
 text = "YOUR PARTY"
 horizontal_alignment = 1
@@ -112,38 +94,151 @@ columns = 3
 
 [node name="LogPanel" type="VBoxContainer" parent="MainLayout/ContentArea"]
 layout_mode = 2
-custom_minimum_size = Vector2(200, 0)
+custom_minimum_size = Vector2(240, 0)
 theme_override_constants/separation = 4
 
 [node name="LogHeader" type="Label" parent="MainLayout/ContentArea/LogPanel"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.6, 0.6, 0.75, 1)
 text = "BATTLE LOG"
 
 [node name="LogLabel" type="Label" parent="MainLayout/ContentArea/LogPanel"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 11
 theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
 text = ""
 autowrap_mode = 3
 
-[node name="HandArea" type="VBoxContainer" parent="MainLayout"]
+[node name="BottomBar" type="HBoxContainer" parent="MainLayout"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 152)
+custom_minimum_size = Vector2(0, 172)
+theme_override_constants/separation = 8
+
+[node name="PilesSection" type="VBoxContainer" parent="MainLayout/BottomBar"]
+layout_mode = 2
+custom_minimum_size = Vector2(124, 0)
+theme_override_constants/separation = 2
+
+[node name="PilesHeader" type="Label" parent="MainLayout/BottomBar/PilesSection"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.6, 0.6, 0.75, 1)
+text = "CARDS"
+
+[node name="PilesHBox" type="HBoxContainer" parent="MainLayout/BottomBar/PilesSection"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="DeckPile" type="VBoxContainer" parent="MainLayout/BottomBar/PilesSection/PilesHBox"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="DeckCard" type="PanelContainer" parent="MainLayout/BottomBar/PilesSection/PilesHBox/DeckPile"]
+layout_mode = 2
+custom_minimum_size = Vector2(50, 68)
+
+[node name="DeckCount" type="Label" parent="MainLayout/BottomBar/PilesSection/PilesHBox/DeckPile/DeckCard"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.75, 0.88, 1.0, 1)
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="DeckLabel" type="Label" parent="MainLayout/BottomBar/PilesSection/PilesHBox/DeckPile"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.55, 0.65, 0.8, 1)
+text = "DECK"
+horizontal_alignment = 1
+
+[node name="DiscardPile" type="VBoxContainer" parent="MainLayout/BottomBar/PilesSection/PilesHBox"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="DiscardCard" type="PanelContainer" parent="MainLayout/BottomBar/PilesSection/PilesHBox/DiscardPile"]
+layout_mode = 2
+custom_minimum_size = Vector2(50, 68)
+
+[node name="DiscardCount" type="Label" parent="MainLayout/BottomBar/PilesSection/PilesHBox/DiscardPile/DiscardCard"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(1.0, 0.78, 0.45, 1)
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="DiscardLabel" type="Label" parent="MainLayout/BottomBar/PilesSection/PilesHBox/DiscardPile"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.8, 0.58, 0.4, 1)
+text = "DISCARD"
+horizontal_alignment = 1
+
+[node name="HandSection" type="VBoxContainer" parent="MainLayout/BottomBar"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="HandHeader" type="Label" parent="MainLayout/HandArea"]
+[node name="HandHeader" type="Label" parent="MainLayout/BottomBar/HandSection"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.6, 0.6, 0.75, 1)
 text = "HAND"
 
-[node name="HandRow" type="HBoxContainer" parent="MainLayout/HandArea"]
+[node name="HandRow" type="HBoxContainer" parent="MainLayout/BottomBar/HandSection"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 8
+
+[node name="GraveyardSection" type="VBoxContainer" parent="MainLayout/BottomBar"]
+layout_mode = 2
+custom_minimum_size = Vector2(260, 0)
+theme_override_constants/separation = 2
+
+[node name="GraveyardHeader" type="Label" parent="MainLayout/BottomBar/GraveyardSection"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.6, 0.6, 0.75, 1)
+text = "GRAVEYARD"
+
+[node name="GraveyardRow" type="HBoxContainer" parent="MainLayout/BottomBar/GraveyardSection"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="ManaSection" type="VBoxContainer" parent="MainLayout/BottomBar"]
+layout_mode = 2
+custom_minimum_size = Vector2(170, 0)
+theme_override_constants/separation = 6
+
+[node name="ManaHeader" type="Label" parent="MainLayout/BottomBar/ManaSection"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.55, 0.8, 1.0, 1)
+text = "MANA"
+
+[node name="ManaLabel" type="Label" parent="MainLayout/BottomBar/ManaSection"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.65, 0.88, 1.0, 1)
+text = "◇◇◇◇◇ □□□□□  0/10"
+
+[node name="SkipBtn" type="Button" parent="MainLayout/BottomBar/ManaSection"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Pass →"
+visible = false
 
 [node name="CombatOverlay" type="Control" parent="."]
 layout_mode = 1

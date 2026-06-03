@@ -15,3 +15,8 @@ run/main_scene="res://src/menus/debug_menu.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 config/icon="res://icon.svg"
 config/run/main_scene="res://src/menus/debug_menu.tscn"
+
+[display]
+
+window/size/viewport_width=1440
+window/size/viewport_height=900
