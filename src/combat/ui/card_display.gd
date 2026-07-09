@@ -1,78 +1,124 @@
 ## Card widget shown in the shared hand row.
 ## Supports both click-to-select and drag-to-target.
-extends PanelContainer
+## Visual style inspired by Slay the Spire: school-colored border frame,
+## mana coin badge (top-left), name banner, art area, type pill, centered text.
+extends Control
 
 signal card_clicked(card: CardData)
 signal drag_started(card: CardData)
 
 var card_data: CardData = null
 var _highlighted: bool = false
-var _playable: bool = true   # false during non-action phases
-var _affordable: bool = true # false when mana < cost
-var _view_only: bool = false # true in pile-viewer popup — hover works, click/drag disabled
+var _playable: bool = true
+var _affordable: bool = true
+var _view_only: bool = false
 var _hover_tween: Tween = null
 
+# ── Color tables ──────────────────────────────────────────────────────────────
+
+# Frame border colour per school
+const SCHOOL_COLORS: Dictionary = {
+	"hex":             Color(0.62, 0.22, 0.88),
+	"hexes":           Color(0.62, 0.22, 0.88),
+	"charm":           Color(0.22, 0.78, 0.52),
+	"charms":          Color(0.22, 0.78, 0.52),
+	"potions":         Color(0.92, 0.65, 0.12),
+	"transfiguration": Color(0.22, 0.52, 0.95),
+	"herbology":       Color(0.32, 0.72, 0.22),
+}
+
+# Art area background tint per school (darker version of above)
+const SCHOOL_ART_COLORS: Dictionary = {
+	"hex":             Color(0.12, 0.05, 0.24),
+	"hexes":           Color(0.12, 0.05, 0.24),
+	"charm":           Color(0.05, 0.17, 0.13),
+	"charms":          Color(0.05, 0.17, 0.13),
+	"potions":         Color(0.20, 0.14, 0.03),
+	"transfiguration": Color(0.04, 0.11, 0.24),
+	"herbology":       Color(0.07, 0.17, 0.05),
+}
+
+# Thin owner strip at very top of frame (bunny identity)
 const OWNER_COLORS: Dictionary = {
 	"bunny_a": Color(0.85, 0.55, 0.55),
-	"bunny_b": Color(0.55, 0.55, 0.9),
+	"bunny_b": Color(0.55, 0.55, 0.90),
 	"bunny_c": Color(0.55, 0.85, 0.55),
 }
 
-@onready var owner_strip: ColorRect       = $OwnerStrip
-@onready var name_label: Label            = $VBox/TopRow/NameLabel
-@onready var mana_label: Label            = $VBox/TopRow/ManaLabel
-@onready var consumable_label: Label      = $VBox/TopRow/ConsumableLabel
-@onready var tags_label: Label            = $VBox/TagsLabel
-@onready var desc_label: Label            = $VBox/DescLabel
+# ── Node refs ─────────────────────────────────────────────────────────────────
+
+@onready var card_frame: PanelContainer  = $CardFrame
+@onready var name_banner: PanelContainer = $CardFrame/VBox/NameBanner
+@onready var name_label: Label           = $CardFrame/VBox/NameBanner/NameLabel
+@onready var art_area: ColorRect         = $CardFrame/VBox/ArtSection/ArtArea
+@onready var type_badge: PanelContainer  = $CardFrame/VBox/ArtSection/TypeBadge
+@onready var type_label: Label           = $CardFrame/VBox/ArtSection/TypeBadge/TypeLabel
+@onready var desc_label: Label           = $CardFrame/VBox/DescPad/DescLabel
+@onready var mana_badge: PanelContainer  = $ManaBadge
+@onready var mana_label: Label           = $ManaBadge/ManaLabel
+@onready var consumable_label: Label     = $ConsumableLabel
 
 func _ready() -> void:
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)
+	_style_mana_badge()
 
 func setup(data: CardData) -> void:
 	card_data = data
 	name_label.text = data.card_name
-	mana_label.text = "◆%d" % data.mana_cost
+	mana_label.text = str(data.mana_cost)
 	consumable_label.visible = data.consumable
-	tags_label.text = " ".join(data.tags.map(func(t): return "[%s]" % t))
 	desc_label.text = data.description
-	if OWNER_COLORS.has(data.owner_id):
-		owner_strip.color = OWNER_COLORS[data.owner_id]
-	_apply_style()
+
+	# Type badge: first tag capitalized, or "Spell" fallback
+	type_label.text = data.tags[0].capitalize() if not data.tags.is_empty() else "Spell"
+
+	# Resolve school color from first matching tag
+	var school_color := Color(0.48, 0.38, 0.68)
+	var art_color    := Color(0.10, 0.08, 0.18)
+	for tag in data.tags:
+		var key: String = (tag as String).to_lower()
+		if SCHOOL_COLORS.has(key):
+			school_color = SCHOOL_COLORS[key]
+			art_color    = SCHOOL_ART_COLORS[key]
+			break
+	art_area.color = art_color
+
+	_apply_style(school_color)
+
+# ── Public setters ────────────────────────────────────────────────────────────
 
 func set_highlighted(on: bool) -> void:
 	_highlighted = on
-	_apply_style()
+	_refresh_style()
 
 func set_affordable(can_afford: bool) -> void:
 	_affordable = can_afford
-	mana_label.modulate = Color.WHITE if can_afford else Color(0.65, 0.35, 0.35)
+	mana_label.modulate = Color.WHITE if can_afford else Color(0.7, 0.3, 0.3)
 
 func set_playable(on: bool) -> void:
 	_playable = on
 	modulate = Color.WHITE if on else Color(0.6, 0.6, 0.6)
 	if not on:
-		_cancel_lift()   # snap back if phase changes while card is hovered
+		_cancel_lift()
 
 func set_view_only(on: bool) -> void:
 	_view_only = on
 
 # ── Drag ──────────────────────────────────────────────────────────────────────
 
-func _get_drag_data(at_position: Vector2) -> Variant:
+func _get_drag_data(_at_position: Vector2) -> Variant:
 	if _view_only or not _playable or not _affordable or card_data == null:
 		return null
 	if card_data.is_swap():
-		return null   # Swap needs two clicks; drag-and-drop not supported
-	# Invisible 1×1 stub — suppresses Godot's default ghost preview.
-	# The CombatOverlay draws the arc + custom cursor instead.
+		return null
 	var stub := Control.new()
 	stub.custom_minimum_size = Vector2(1, 1)
 	set_drag_preview(stub)
 	drag_started.emit(card_data)
 	return card_data
 
-# ── Click (keeps working alongside drag) ─────────────────────────────────────
+# ── Click ─────────────────────────────────────────────────────────────────────
 
 func _gui_input(event: InputEvent) -> void:
 	if _view_only:
@@ -87,7 +133,7 @@ func _on_mouse_entered() -> void:
 		return
 	if _hover_tween:
 		_hover_tween.kill()
-	pivot_offset = Vector2(size.x * 0.5, size.y)   # scale upward from bottom edge
+	pivot_offset = Vector2(size.x * 0.5, size.y)
 	_hover_tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	_hover_tween.tween_property(self, "scale", Vector2(1.08, 1.08), 0.13)
 
@@ -103,19 +149,55 @@ func _cancel_lift() -> void:
 
 # ── Style ─────────────────────────────────────────────────────────────────────
 
-func _apply_style() -> void:
-	var sb := StyleBoxFlat.new()
-	sb.set_corner_radius_all(4)
+func _refresh_style() -> void:
+	if card_data == null:
+		return
+	var school_color := Color(0.48, 0.38, 0.68)
+	for tag in card_data.tags:
+		var key: String = (tag as String).to_lower()
+		if SCHOOL_COLORS.has(key):
+			school_color = SCHOOL_COLORS[key]
+			break
+	_apply_style(school_color)
+
+func _apply_style(school_color: Color) -> void:
+	# ── Card frame: thick school-colored border ───────────────────────────────
+	var frame_sb := StyleBoxFlat.new()
+	frame_sb.set_corner_radius_all(6)
+	frame_sb.bg_color = Color(0.10, 0.08, 0.14)
 	if _highlighted:
-		sb.bg_color = Color(0.2, 0.2, 0.12)
-		sb.border_color = Color(1.0, 1.0, 0.3)
-		sb.set_border_width_all(3)
-	elif card_data != null and card_data.consumable:
-		sb.bg_color = Color(0.22, 0.18, 0.1)
-		sb.border_color = Color(0.9, 0.75, 0.2)
-		sb.set_border_width_all(2)
+		frame_sb.border_color = Color(1.0, 1.0, 0.3)
+		frame_sb.set_border_width_all(4)
 	else:
-		sb.bg_color = Color(0.12, 0.12, 0.18)
-		sb.border_color = Color(0.35, 0.35, 0.5)
-		sb.set_border_width_all(1)
-	add_theme_stylebox_override("panel", sb)
+		frame_sb.border_color = school_color
+		frame_sb.set_border_width_all(3)
+		# inner glow: slightly lighter inset on top/left
+		frame_sb.shadow_color  = school_color.lightened(0.25)
+		frame_sb.shadow_size   = 2
+	card_frame.add_theme_stylebox_override("panel", frame_sb)
+
+	# ── Name banner: grey scroll ───────────────────────────────────────────────
+	var banner_sb := StyleBoxFlat.new()
+	banner_sb.bg_color = Color(0.68, 0.66, 0.64)
+	banner_sb.set_corner_radius_all(0)
+	name_label.add_theme_color_override("font_color", Color(0.08, 0.06, 0.10))
+	name_banner.add_theme_stylebox_override("panel", banner_sb)
+
+	# ── Type pill ─────────────────────────────────────────────────────────────
+	var pill_sb := StyleBoxFlat.new()
+	pill_sb.set_corner_radius_all(8)
+	pill_sb.bg_color     = Color(0.65, 0.63, 0.61)
+	pill_sb.border_color = Color(0.42, 0.40, 0.38)
+	pill_sb.set_border_width_all(1)
+	type_badge.add_theme_stylebox_override("panel", pill_sb)
+	type_label.add_theme_color_override("font_color", Color(0.08, 0.06, 0.10))
+
+func _style_mana_badge() -> void:
+	# Amber coin — always the same regardless of school
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(15)   # 30px / 2 = full circle
+	sb.bg_color     = Color(0.84, 0.50, 0.07)
+	sb.border_color = Color(0.48, 0.26, 0.02)
+	sb.set_border_width_all(2)
+	mana_badge.add_theme_stylebox_override("panel", sb)
+	mana_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80))
