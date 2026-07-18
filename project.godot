@@ -11,12 +11,20 @@ config_version=5
 [application]
 
 config/name="Bunbun Magical School"
-run/main_scene="res://src/menus/debug_menu.tscn"
+run/main_scene="res://src/demo/demo.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 config/icon="res://icon.svg"
 config/run/main_scene="res://src/menus/debug_menu.tscn"
+
+[autoload]
+
+MCPRuntime="*uid://utbafd3i1qy0"
 
 [display]
 
 window/size/viewport_width=1440
 window/size/viewport_height=900
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg")

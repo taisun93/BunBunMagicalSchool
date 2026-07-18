@@ -62,6 +62,17 @@ func _ready() -> void:
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)
 	_style_mana_badge()
+	# CardFrame and the other child controls default to MOUSE_FILTER_STOP and
+	# would swallow clicks/drags before they reach this Control's _gui_input /
+	# _get_drag_data. Make the whole visual subtree click-through so the card
+	# root is the sole input receiver (clicking/dragging a card actually works).
+	_make_subtree_click_through(self)
+
+func _make_subtree_click_through(node: Node) -> void:
+	for child in node.get_children():
+		if child is Control:
+			(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_make_subtree_click_through(child)
 
 func setup(data: CardData) -> void:
 	card_data = data
@@ -131,6 +142,7 @@ func _gui_input(event: InputEvent) -> void:
 func _on_mouse_entered() -> void:
 	if not _playable:
 		return
+	z_index = 1   # draw above overlapping neighbours so the whole card is readable
 	if _hover_tween:
 		_hover_tween.kill()
 	pivot_offset = Vector2(size.x * 0.5, size.y)
@@ -141,6 +153,7 @@ func _on_mouse_exited() -> void:
 	_cancel_lift()
 
 func _cancel_lift() -> void:
+	z_index = 0   # back to normal draw order once no longer hovered
 	if _hover_tween:
 		_hover_tween.kill()
 	pivot_offset = Vector2(size.x * 0.5, size.y)

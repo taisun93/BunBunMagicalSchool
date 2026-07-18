@@ -199,7 +199,7 @@ text = "HAND"
 [node name="HandRow" type="HBoxContainer" parent="MainLayout/BottomBar/HandSection"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = -40
 
 [node name="GraveyardSection" type="VBoxContainer" parent="MainLayout/BottomBar"]
 layout_mode = 2

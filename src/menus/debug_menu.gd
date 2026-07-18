@@ -27,3 +27,11 @@ func _on_starter_pressed() -> void:
 	# Starter: 3 tanky/slow enemies, shared starter deck across all bunnies
 	CombatManager.test_mode = "starter"
 	get_tree().change_scene_to_file("res://src/combat/combat.tscn")
+
+func _on_map_test_pressed() -> void:
+	# Map layer POC: node-graph night exploration
+	get_tree().change_scene_to_file("res://src/map/map_test.tscn")
+
+func _on_play_demo_pressed() -> void:
+	# Demo entry: the real 12-node campaign map
+	get_tree().change_scene_to_file("res://src/demo/demo.tscn")

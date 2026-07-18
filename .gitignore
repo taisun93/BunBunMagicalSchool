@@ -8,3 +8,6 @@ builds/
 # OS clutter
 .DS_Store
 Thumbs.db
+
+# Godot MCP plugin local cache (screenshots, runtime scratch)
+addons/godot_mcp/cache/

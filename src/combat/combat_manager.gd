@@ -11,6 +11,11 @@ const TICK_INTERVAL: float = 0.6
 ## "aoe" = 9 weak enemies, sweep/pierce decks | "starter" = tanky enemies, shared starter deck
 static var test_mode: String = ""
 
+## Set before setup() to fight with a specific deck (Array[CardData]). Consumed
+## on setup (one-shot) so unrelated fights aren't affected; overrides test_mode's
+## deck. Cards are distributed round-robin across the bunnies with owners assigned.
+static var custom_deck: Array = []
+
 # ── Signals ───────────────────────────────────────────────────────────────────
 signal mana_changed(current: int, threshold: int)
 signal phase_changed(phase_name: String)
@@ -56,6 +61,19 @@ func _ready() -> void:
 	add_child(_tick_timer)
 
 func setup() -> void:
+	var strat_deck := custom_deck
+	custom_deck = []   # one-shot: consume so unrelated (debug-menu) fights are unaffected
+	if not strat_deck.is_empty():
+		_build_bunnies_custom(strat_deck)
+		_build_enemies()
+		_emit_log("Combat started! Fighting with your strategy deck.")
+		mana = 0
+		tick_count = 0
+		phase = Phase.TICKING
+		_threshold_crossed = false
+		_draw_hand()
+		_tick_timer.start()
+		return
 	match test_mode:
 		"bare_bones":
 			_build_bare_bones()
@@ -107,6 +125,32 @@ func _build_bunnies() -> void:
 			u.deck.append(card.copy())
 		u.deck.shuffle()
 		bunnies.append(u)
+
+## Build the three bunnies with a shared strategy deck (from the map layer)
+## distributed round-robin across them, instead of the hardcoded per-bunny decks.
+func _build_bunnies_custom(strat_deck: Array) -> void:
+	var cfgs = [
+		{id="bunny_a", name="Bunny A", hp=24, counter=4, attack=5, color=Color(0.85,0.55,0.55), pos=Vector2i(2,1)},
+		{id="bunny_b", name="Bunny B", hp=18, counter=3, attack=8, color=Color(0.55,0.55,0.9),  pos=Vector2i(1,1)},
+		{id="bunny_c", name="Bunny C", hp=20, counter=3, attack=3, color=Color(0.55,0.85,0.55), pos=Vector2i(0,1)},
+	]
+	for cfg in cfgs:
+		var u = UnitData.new()
+		u.id = cfg.id;  u.unit_name = cfg.name
+		u.max_hp = cfg.hp;  u.current_hp = cfg.hp
+		u.max_counter = cfg.counter;  u.current_counter = cfg.counter
+		u.attack = cfg.attack
+		u.color = cfg.color;  u.grid_pos = cfg.pos
+		u.owner_id = cfg.id;  u.is_enemy = false
+		bunnies.append(u)
+	for i in strat_deck.size():
+		var b: UnitData = bunnies[i % bunnies.size()]
+		var card: CardData = strat_deck[i].copy()
+		card.owner_id = b.id
+		card.id = "%s_%d" % [card.id, i]
+		b.deck.append(card)
+	for b in bunnies:
+		b.deck.shuffle()
 
 func _build_enemies() -> void:
 	for edef in CardDefinitions.get_enemies():

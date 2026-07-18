@@ -108,7 +108,7 @@ func _place_unit_displays() -> void:
 		var d = UnitDisplayScene.instantiate() as PanelContainer
 		_enemy_slots[idx].add_child(d)
 		d.setup(enemy)
-		d.unit_clicked.connect(_on_unit_clicked.bind(enemy))
+		d.unit_clicked.connect(_on_unit_clicked)
 		d.on_card_dropped = _on_card_dropped_on_unit
 		_unit_displays[enemy.id] = d
 
@@ -117,7 +117,7 @@ func _place_unit_displays() -> void:
 		var d = UnitDisplayScene.instantiate() as PanelContainer
 		_player_slots[idx].add_child(d)
 		d.setup(bunny)
-		d.unit_clicked.connect(_on_unit_clicked.bind(bunny))
+		d.unit_clicked.connect(_on_unit_clicked)
 		d.on_card_dropped = _on_card_dropped_on_unit
 		_unit_displays[bunny.id] = d
 
@@ -204,7 +204,7 @@ func _rebuild_hand() -> void:
 		d.setup(card)
 		d.set_affordable(manager.mana >= card.mana_cost)
 		d.set_playable(is_action_phase)
-		d.card_clicked.connect(_on_card_clicked.bind(card))
+		d.card_clicked.connect(_on_card_clicked)
 		d.drag_started.connect(_on_card_drag_started)
 		_card_displays.append(d)
 

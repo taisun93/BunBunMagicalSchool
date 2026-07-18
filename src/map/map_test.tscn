@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://ck0ihb3osqgyl"]
+
+[ext_resource type="Script" uid="uid://byqx3rykiqp6l" path="res://src/map/map_test.gd" id="1_swity"]
+
+[node name="MapTest" type="Control" unique_id=1328683047]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("1_swity")
